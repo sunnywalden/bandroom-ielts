@@ -151,9 +151,9 @@ test("flagship packs carry conversation drills and realistic meetings (v3)", () 
   }
 });
 
-test("flagship meetings run a real flow with bidirectional Q&A", () => {
+test("every meeting runs a real flow with a learner Q&A exchange", () => {
   const meetings = workplaceContent.filter(s => s.tasks.some(t => t.kind === "meeting"));
-  assert.deepEqual(meetings.map(s => s.id).sort(), ["design-critique-backend", "kickoff-backend", "standup-frontend"]);
+  assert.ok(meetings.length >= 73, `expected ≥73 meetings, got ${meetings.length}`);
   for (const s of meetings) {
     const t = s.tasks.find(x => x.kind === "meeting");
     assert.equal(t.turns[0].move, "open", s.id);
@@ -161,10 +161,18 @@ test("flagship meetings run a real flow with bidirectional Q&A", () => {
     assert.ok(new Set(t.turns.filter(x => x.kind === "say").map(x => x.role)).size >= 2, s.id);
     const acts = t.turns.filter(x => x.kind === "act");
     assert.ok(acts.length >= 1 && acts.length <= 4, s.id);
-    // at least one question→answer exchange involving the learner, either direction
     const hasQA = t.turns.some((x, i) =>
       (x.kind === "say" && x.move === "question" && x.to === "learner" && t.turns[i + 1]?.kind === "act") ||
       (x.kind === "act" && x.expect === "ask" && t.turns[i + 1]?.kind === "say" && t.turns[i + 1].move === "answer"));
     assert.ok(hasQA, `${s.id} needs a learner Q&A exchange`);
+  }
+});
+
+test("meeting parity: every meeting-type surface ships a meeting for each role", () => {
+  const soloAsync = new Set(["async-message"]); // solo async writing — not a meeting
+  for (const s of workplaceContent) {
+    const has = s.tasks.some(t => t.kind === "meeting");
+    if (soloAsync.has(s.surface)) assert.ok(!has, `${s.id} should stay solo`);
+    else assert.ok(has, `${s.id} missing meeting simulation`);
   }
 });
