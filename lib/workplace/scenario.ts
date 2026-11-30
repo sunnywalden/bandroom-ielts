@@ -43,10 +43,19 @@ export type WritingGenre = typeof WRITING_GENRES[number];
 
 export type RegisterLadder = { direct: string; softened: string; diplomatic: string };
 
+// Conversation simulation (owner request 2026-11-30): scripted multi-role
+// meeting rehearsal. Counterpart turns are authored simulation lines — never
+// real colleague observations; the UI labels them 模拟角色 and the runner
+// rubric treats them as script context, not evidence about real people.
+export type ConversationTurn =
+  | { kind: "counterpart"; role: string; en: string; zh: string; intent: string }
+  | { kind: "learner"; brief: string; timeLimitSec: number; focus: string[] };
+
 export type WorkplaceTask =
   | { kind: "spoken-turn"; brief: string; timeLimitSec: number }
   | { kind: "written-artifact"; genre: WritingGenre; brief: string; wordRange: [number, number]; structureHints: string[] }
-  | { kind: "clarify-mcq"; prompt: string; choices: [string, string, string]; answer: number; why: string };
+  | { kind: "clarify-mcq"; prompt: string; choices: [string, string, string]; answer: number; why: string }
+  | { kind: "conversation"; title: string; roles: { key: string; label: string }[]; turns: ConversationTurn[] };
 
 export type WorkplaceScenario = {
   id: string;
@@ -89,7 +98,33 @@ const mcqTask = z.strictObject({
   answer: z.number().int().min(0).max(2),
   why: z.string().trim().min(1).max(900),
 });
-const task = z.discriminatedUnion("kind", [spokenTask, writtenTask, mcqTask]);
+const counterpartTurn = z.strictObject({
+  kind: z.literal("counterpart"),
+  role: z.string().trim().min(1).max(40),
+  en: z.string().trim().min(1).max(400),
+  zh: z.string().trim().min(1).max(400),
+  intent: z.string().trim().min(1).max(200),
+});
+const learnerTurn = z.strictObject({
+  kind: z.literal("learner"),
+  brief: z.string().trim().min(1).max(1400),
+  timeLimitSec: z.number().int().min(5).max(300),
+  focus: z.array(z.string().trim().min(1).max(200)).min(1).max(4),
+});
+const conversationTurn = z.discriminatedUnion("kind", [counterpartTurn, learnerTurn]);
+const conversationTask = z.strictObject({
+  kind: z.literal("conversation"),
+  title: z.string().trim().min(1).max(120),
+  roles: z.array(z.strictObject({
+    key: z.string().trim().min(1).max(40),
+    label: z.string().trim().min(1).max(60),
+  })).min(2).max(5),
+  turns: z.array(conversationTurn).min(3).max(12),
+}).refine(t => t.turns[0]?.kind === "counterpart", { message: "conversation must open with a counterpart turn" })
+  .refine(t => { const n = t.turns.filter(x => x.kind === "learner").length; return n >= 1 && n <= 4; }, { message: "conversation needs 1–4 learner turns" })
+  .refine(t => new Set(t.turns.filter(x => x.kind === "counterpart").map(x => x.role)).size >= 2, { message: "multi-role simulation needs ≥2 distinct counterpart roles" })
+  .refine(t => { const cast = new Set(t.roles.map(r => r.key)); return t.turns.every(x => x.kind !== "counterpart" || cast.has(x.role)); }, { message: "counterpart role not in cast" });
+const task = z.discriminatedUnion("kind", [spokenTask, writtenTask, mcqTask, conversationTask]);
 
 // Input spec (sha256 is derived, never client-supplied). Provenance must be
 // original/synthetic — no scraped corporate material enters the public repo.

@@ -138,3 +138,15 @@ test("each scenario's register ladders have all three rungs", () => {
     }
   }
 });
+
+test("flagship packs carry multi-role conversation simulations (v2)", () => {
+  const convs = workplaceContent.filter(s => s.tasks.some(t => t.kind === "conversation"));
+  assert.deepEqual(convs.map(s => s.id).sort(), ["design-critique-backend", "kickoff-backend", "standup-frontend"]);
+  for (const s of convs) {
+    assert.equal(s.version, "v2", s.id);
+    const t = s.tasks.find(x => x.kind === "conversation");
+    const speaking = new Set(t.turns.filter(x => x.kind === "counterpart").map(x => x.role));
+    assert.ok(speaking.size >= 2, `${s.id} needs ≥2 counterpart roles`);
+    assert.ok(t.turns.some(x => x.kind === "learner"), s.id);
+  }
+});
