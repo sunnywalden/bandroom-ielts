@@ -4,7 +4,8 @@
 // M1: full-stack×standup. M2: +qa×triage, then the lifecycle matrix across the
 // seven switchable roles (frontend / backend / fullstack / qa / devops /
 // project-manager / product-manager): requirement → design → build → test →
-// release → retro.
+// release → retro. M2 continuation (owner decision 2026-11-30): +kickoff surface
+// (five engineering lenses) and standup across all seven switchable roles.
 import type { ScenarioInput } from "../scenario";
 import { standupFullstack } from "./standup-fullstack";
 import { triageQa } from "./triage-qa";
@@ -21,6 +22,16 @@ import { asyncMessageDevops } from "./async-message-devops";
 import { asyncMessageProjectManager } from "./async-message-project-manager";
 import { standupProjectManager } from "./standup-project-manager";
 import { demoProductManager } from "./demo-product-manager";
+import { kickoffFrontend } from "./kickoff-frontend";
+import { kickoffBackend } from "./kickoff-backend";
+import { kickoffFullstack } from "./kickoff-fullstack";
+import { kickoffQa } from "./kickoff-qa";
+import { kickoffDevops } from "./kickoff-devops";
+import { standupFrontend } from "./standup-frontend";
+import { standupBackend } from "./standup-backend";
+import { standupQa } from "./standup-qa";
+import { standupDevops } from "./standup-devops";
+import { standupProductManager } from "./standup-product-manager";
 
 export const workplaceContent: ScenarioInput[] = [
   standupFullstack,
@@ -38,6 +49,16 @@ export const workplaceContent: ScenarioInput[] = [
   asyncMessageProjectManager,
   standupProjectManager,
   demoProductManager,
+  kickoffFrontend,
+  kickoffBackend,
+  kickoffFullstack,
+  kickoffQa,
+  kickoffDevops,
+  standupFrontend,
+  standupBackend,
+  standupQa,
+  standupDevops,
+  standupProductManager,
 ];
 export {
   standupFullstack,
@@ -55,4 +76,14 @@ export {
   asyncMessageProjectManager,
   standupProjectManager,
   demoProductManager,
+  kickoffFrontend,
+  kickoffBackend,
+  kickoffFullstack,
+  kickoffQa,
+  kickoffDevops,
+  standupFrontend,
+  standupBackend,
+  standupQa,
+  standupDevops,
+  standupProductManager,
 };
