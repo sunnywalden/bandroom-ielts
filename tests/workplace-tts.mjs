@@ -178,3 +178,12 @@ test("consent gate fails closed", async () => {
   try { assert.equal((await ttsReq({ turnIndex: 0 })).status, 403); }
   finally { globalThis.testCloud.BANDROOM_CONSENT_GATE = "off"; }
 });
+
+test("requires the X-Bandroom-Account header (client contract)", async () => {
+  const res = await POST(new Request(url + "/api/workplace/tts", {
+    method: "POST", headers: { "Content-Type": "application/json" }, // no account header
+    body: JSON.stringify({ scenarioId: "standup-frontend", scenarioVersion: "v3", taskIndex: 0, turnIndex: 0 }),
+  }));
+  assert.equal(res.status, 428);
+  assert.equal((await res.json()).error, "refresh_account");
+});
