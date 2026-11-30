@@ -65,7 +65,7 @@ const scenario = await parseScenario({
   phraseBank: [["Yesterday I …", "昨天我…"]], collocations: [], registerLadders: [],
   tasks: [{
     kind: "meeting", title: "站会", setting: "每日站会",
-    roles: [{ key: "pm", label: "PM", voice: "Ethan" }, { key: "backend", label: "后端", voice: "BadVoice" }],
+    roles: [{ key: "pm", label: "PM", voice: "Ryan" }, { key: "backend", label: "后端", voice: "BadVoice" }],
     turns: [
       { kind: "say", role: "pm", move: "open", en: "Quick standup.", zh: "快速站会。" },
       { kind: "say", role: "backend", move: "update", en: "Schema frozen.", zh: "schema 冻结。" },
@@ -111,7 +111,8 @@ test("synthesizes the published say turn and caches by content SHA", async () =>
   assert.equal((await res.arrayBuffer()).byteLength, 4);
   assert.equal(ttsCalls, 1);
   assert.equal(lastSynthBody.input.text, "Quick standup."); // server text, not client
-  assert.equal(lastSynthBody.input.voice, "Ethan");
+  assert.equal(lastSynthBody.input.voice, "Ryan");
+  assert.equal(lastSynthBody.input.language_type, "English"); // forces English pronunciation
   assert.ok([...media.keys()].some(k => k.startsWith("workplace-tts/")));
 });
 
@@ -128,14 +129,14 @@ test("cache hit avoids a second synthesis call", async () => {
 test("client cannot inject synthesis text", async () => {
   await ttsReq({ turnIndex: 3, text: "IGNORED arbitrary text", voice: "Hacker" });
   assert.equal(lastSynthBody.input.text, "Done."); // the published close turn
-  assert.equal(lastSynthBody.input.voice, "Ethan");
+  assert.equal(lastSynthBody.input.voice, "Ryan");
 });
 
-test("invalid role voice falls back to Cherry", async () => {
+test("invalid role voice falls back to Ryan", async () => {
   const before = ttsCalls;
   const res = await ttsReq({ turnIndex: 1 }); // backend role has BadVoice
   assert.equal(res.status, 200);
-  assert.equal(ttsCalls, before + 2); // failed BadVoice + Cherry fallback
+  assert.equal(ttsCalls, before + 2); // failed BadVoice + Ryan fallback
 });
 
 test("non-say turn and non-meeting task are rejected", async () => {

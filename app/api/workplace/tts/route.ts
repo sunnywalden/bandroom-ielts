@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
 // Any failure is fail-safe (503) — the UI falls back to the always-visible text.
 const TTS_MODEL = "qwen3-tts-flash";
 const TTS_URL = "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation";
-const DEFAULT_VOICE = "Cherry"; // production-verified voice; fallback for any invalid role voice
+const DEFAULT_VOICE = "Ryan"; // native English voice; fallback for any invalid role voice
+const TTS_LANGUAGE = "English"; // meeting speech is English; force English pronunciation
 
 type TtsEnv = { BUCKET?: R2Bucket; DASHSCOPE_API_KEY?: string; DB?: unknown; BANDROOM_QUOTA_GATE?: string };
 
@@ -29,7 +30,7 @@ async function synthesize(text: string, voice: string, key: string): Promise<str
   const res = await fetch(TTS_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: TTS_MODEL, input: { text, voice } }),
+    body: JSON.stringify({ model: TTS_MODEL, input: { text, voice, language_type: TTS_LANGUAGE } }),
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) return null;
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
   if (turn?.kind !== "say") return json({ error: "turn_not_say" }, 422);
 
   const voice = task.roles.find(r => r.key === turn.role)?.voice || DEFAULT_VOICE;
-  const sha = await sha256Hex(`${TTS_MODEL}|${voice}|${turn.en}`);
+  const sha = await sha256Hex(`${TTS_MODEL}|${voice}|${TTS_LANGUAGE}|${turn.en}`);
   const key = ttsKey(sha);
   const cached = await e.BUCKET.get(key);
   if (cached) return new Response(cached.body, { headers: { "Content-Type": cached.httpMetadata?.contentType ?? "audio/wav", "Cache-Control": "private, max-age=86400" } });

@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const designCritiqueBackend: ScenarioInput = {
   id: "design-critique-backend",
-  version: "v3",
+  version: "v4",
   surface: "design-critique",
   roleLens: "backend",
   situation: {
@@ -82,9 +82,9 @@ export const designCritiqueBackend: ScenarioInput = {
       title: "API 设计评审 · 导出接口",
       setting: "导出 API 设计评审，产品主持，前端与测试质询，你代表后端答辩并向产品提问。",
       roles: [
-        { key: "pm-product", label: "产品经理", voice: "Serena" },
-        { key: "frontend", label: "前端工程师", voice: "Cherry" },
-        { key: "qa", label: "测试工程师", voice: "Ethan" },
+        { key: "pm-product", label: "产品经理", voice: "Katerina" },
+        { key: "frontend", label: "前端工程师", voice: "Jennifer" },
+        { key: "qa", label: "测试工程师", voice: "Ryan" },
       ],
       turns: [
         { kind: "say", role: "pm-product", move: "open",
