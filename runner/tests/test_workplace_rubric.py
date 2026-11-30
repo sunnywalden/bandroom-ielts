@@ -122,3 +122,17 @@ def test_system_prompt_for_conversation_snapshot():
     # non-conversation workplace snapshot keeps the speaking rubric
     plain = {"context": {"contextKind": "workplace", "taskKind": "spoken-turn"}}
     assert "SIMULATION CONTEXT" not in system_prompt_for(plain, "audio")
+
+
+def test_rubric_name_selects_meeting_for_workplace_audio():
+    assert rubric_name("audio", "workplace", "meeting") == "workplace_meeting_rubric"
+    assert rubric_name("audio", "workplace", "conversation") == "workplace_conversation_rubric"
+    assert rubric_name("audio", None, "meeting") == "speaking_rubric"
+
+
+def test_meeting_prompt_loads_with_simulation_honesty():
+    prompt = load_prompt("workplace_meeting_rubric")
+    assert "SIMULATED multi-role meeting" in prompt
+    assert "NOT observations of real people" in prompt
+    assert "expect mode" in prompt
+    assert "T2 phoneme assertions are RETIRED" in prompt
