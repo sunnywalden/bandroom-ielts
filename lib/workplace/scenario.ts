@@ -43,6 +43,13 @@ export type WritingGenre = typeof WRITING_GENRES[number];
 
 export type RegisterLadder = { direct: string; softened: string; diplomatic: string };
 
+// Difficulty gradient (design review P1-B, 2026-11-30): a perceivable
+// foundation → working → advanced progression. Optional in the contract so
+// published rows predating the gradient stay valid (additive only); the
+// registry assigns a level to every pack and the UI can filter by it.
+export const LEVELS = ["foundation", "working", "advanced"] as const;
+export type Level = typeof LEVELS[number];
+
 // Conversation simulation (owner request 2026-11-30): scripted multi-role
 // meeting rehearsal. Counterpart turns are authored simulation lines — never
 // real colleague observations; the UI labels them 模拟角色 and the runner
@@ -74,6 +81,7 @@ export type WorkplaceScenario = {
   sha256: string;
   surface: Surface;
   roleLens: RoleLens;
+  level?: Level;
   situation: { zh: string; en: string };
   phraseBank: [string, string][];
   collocations: [string, string][];
@@ -187,6 +195,7 @@ export const scenarioSpec = z.strictObject({
   version: z.string().trim().min(1).max(40),
   surface: z.enum(SURFACES),
   roleLens: z.enum(ROLE_LENSES),
+  level: z.enum(LEVELS).optional(),
   situation: z.strictObject({
     zh: z.string().trim().min(1).max(2000),
     en: z.string().trim().min(1).max(2000),

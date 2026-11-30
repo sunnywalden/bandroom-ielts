@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const asyncMessageBackend: ScenarioInput = {
   id: "async-message-backend",
-  version: "v1",
+  version: "v2",
   surface: "async-message",
   roleLens: "backend",
   situation: {

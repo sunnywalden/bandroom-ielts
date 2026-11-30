@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const asyncMessageProductManager: ScenarioInput = {
   id: "async-message-product-manager",
-  version: "v1",
+  version: "v2",
   surface: "async-message",
   roleLens: "product-manager",
   situation: {

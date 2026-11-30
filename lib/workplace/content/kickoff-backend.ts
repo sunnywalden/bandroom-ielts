@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const kickoffBackend: ScenarioInput = {
   id: "kickoff-backend",
-  version: "v5",
+  version: "v6",
   surface: "kickoff",
   roleLens: "backend",
   situation: {

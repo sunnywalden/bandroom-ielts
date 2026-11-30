@@ -91,6 +91,36 @@ requirement-clarify / design-critique / test-case-review / code-review 都是「
 - 验收：tests/workplace-ui.mjs（jsdom 挂载真实页面）5 绿；workplace 套件 87 绿；
   完整门禁 test:review EXIT=0。
 
+### 阶段三 · 教学法增强（已交付）
+- 难度梯度：scenario 契约新增可选 `level`（foundation / working / advanced，
+  旧发布行不受影响）；注册表按书面 rubric 逐面赋值——
+  foundation＝可预测的独白输出（standup / async-message，14 包）；
+  working＝证据型评审与澄清（code-review / debug-help / triage / requirement-clarify /
+  test-case-review / weekly-sync / demo / retro，47 包）；
+  advanced＝高风险多方博弈（kickoff / design-critique / postmortem，19 包）。
+  每个可切换角色都贯穿入门→进阶→高阶。地图新增难度筛选 chips + 卡片/详情难度徽章。
+- 反馈对齐（P1-C 根因，两层）：
+  1. 生产音频评审走 grounded 路径，其 prompt 此前是 IELTS 韵律专用
+     （grounded_audio.txt），workplace rubric 从未到达音频评审。
+  2. 更深一层：grounded 散文模型是纯文本调用，而音频提交的 response 为空，
+     学习者的原话（Whisper 转录）此前根本不进入 prompt——模型只能谈停顿，
+     无法评估任务成功。这才是「练了任务、反馈只谈停顿」的机制根因。
+  修复：新增 workplace_grounded_audio.txt（保持一–五段契约与 T1/T2 诚实规则，
+  「一、评估」强制逐条原文复制 successCriteria 作小标题 + 三态观察
+  观察到/部分观察/本次未观察 + 学习者原文引文；剧本模拟诚实节；
+  registerLadders 参照）；build_prompt 按 contextKind 选择并把 Whisper 转录
+  作为「学习者原话」块注入 workplace prompt（IELTS 字节不变）。
+- 确定性门禁：runner 新增 workplace_criteria_gaps（逐条原文覆盖检查，
+  空白归一化）+ _produce_grounded 对 workplace 任务执行 workplace_violation
+  与 criteria 覆盖检查（retryable，不合规者重生成而非保存）。
+  音频引文门禁改为以转录为引用源（response 为空时不再空转）。
+  四个 workplace text/audio rubric 同步加入显式逐条对照要求。
+- 反馈页新增「任务成功标准对照」参考面板。
+- 版本：meetings 层 v4→v5、旗舰 v5→v6、async v1→v2，全量 80 包重新发布。
+- 验收：runner 411 绿（含新 gate 测试）；workplace 套件绿（UI 7）；
+  完整门禁 test:review EXIT=0；真实模型 trial（prod config + Qwen + Stage A/B）
+  反馈逐条覆盖 successCriteria、无 band、无虚构同事反应。
+
 ## 4. 不变的产品红线
 
 - 模拟发言显式标注「模拟·剧本」，TTS 合成音色非真人。

@@ -10,7 +10,7 @@ import type { WorkplaceTask } from "../scenario";
 type MeetingTask = Extract<WorkplaceTask, { kind: "meeting" }>;
 export const meetingScripts: Record<string, { version: string; task: MeetingTask }> = {
   // ---- standup (每日站会) — learner gives their update + answers a追问 ----
-  "standup-backend": { version: "v4", task: {
+  "standup-backend": { version: "v5", task: {
     kind: "meeting", title: "每日站会 · 后端", setting: "冲刺站会，PM 主持，前端/测试/后端依次更新。你是后端。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "frontend", label: "前端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }],
     turns: [
@@ -22,7 +22,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good, thanks everyone. So I'm logging two things: the schema freeze and mock commitment from backend, and we'll keep an eye on the migration lock risk. If anything shifts, flag it in the channel rather than waiting for tomorrow. Same time tomorrow — let's get to it.", zh: "好，谢谢大家。我记两件事：后端的 schema 冻结和 mock 承诺，还有迁移锁表的风险我们持续盯着。有变化就在频道里说，别等到明天。明天同一时间——开工吧。" },
     ],
   }},
-  "standup-fullstack": { version: "v4", task: {
+  "standup-fullstack": { version: "v5", task: {
     kind: "meeting", title: "每日站会 · 全栈", setting: "冲刺站会，PM 主持。你是全栈，负责下单纵切。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
@@ -34,7 +34,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Right, so the spike on the callback race is owned and I'll log the staging risk with DevOps. Let's not let that one slide until Thursday. Anything else? No? Alright, same time tomorrow.", zh: "好，回调竞态的 spike 有人认领了，staging 风险我会跟 DevOps 一起记下来，别拖到周四才管。还有别的吗？没有？好，明天同一时间。" },
     ],
   }},
-  "standup-qa": { version: "v4", task: {
+  "standup-qa": { version: "v5", task: {
     kind: "meeting", title: "每日站会 · 测试", setting: "冲刺站会，PM 主持。你是测试工程师。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "devops", label: "DevOps 工程师", voice: "Jennifer" }, { key: "backend", label: "后端工程师", voice: "Katerina" }],
     turns: [
@@ -46,7 +46,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Alright, the environment ask is logged with a deadline and a re-check time, so we'll know by tomorrow noon whether entry is still on track. Thanks all — same time tomorrow.", zh: "好，环境请求带截止和复核时间记下了，明天中午前就能知道准入是否还来得及。谢谢大家——明天同一时间。" },
     ],
   }},
-  "standup-devops": { version: "v4", task: {
+  "standup-devops": { version: "v5", task: {
     kind: "meeting", title: "每日站会 · DevOps", setting: "冲刺站会，PM 主持。你是 DevOps 工程师。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
@@ -58,7 +58,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. So the approval dependency is logged with a deadline, and if it slips we move the window and tell the teams today rather than surprising them Thursday. Thanks everyone.", zh: "好。审批依赖带截止记下了，要是延了我们就顺延窗口、今天通知各团队，别周四给大家一个惊吓。谢谢各位。" },
     ],
   }},
-  "standup-project-manager": { version: "v4", task: {
+  "standup-project-manager": { version: "v5", task: {
     kind: "meeting", title: "每日站会 · 项目经理", setting: "冲刺站会，你主持并做项目侧更新。你是项目经理。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "product", label: "产品经理", voice: "Ryan" }],
     turns: [
@@ -71,7 +71,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "backend", move: "close", en: "Thanks — I'll take the window decision to DBA today.", zh: "谢了——我今天把窗口决定带给 DBA。" },
     ],
   }},
-  "standup-product-manager": { version: "v4", task: {
+  "standup-product-manager": { version: "v5", task: {
     kind: "meeting", title: "每日站会 · 产品经理", setting: "工程站会，你做产品侧更新。你是产品经理。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }],
     turns: [
@@ -84,7 +84,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- kickoff (项目动员会) ----
-  "kickoff-frontend": { version: "v4", task: {
+  "kickoff-frontend": { version: "v5", task: {
     kind: "meeting", title: "动员会 · 前端工作流", setting: "导出平台动员会，PM 主持。你是前端代表。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "design", label: "设计师", voice: "Katerina" }],
     turns: [
@@ -96,7 +96,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Great, so I'm logging the token freeze date and the two hard dependencies — frozen tokens and API mocks — plus the low-end animation fallback as a risk with an owner. Let's keep these in the minutes so nothing gets relitigated later. Thanks all, let's build.", zh: "好，我记下 token 冻结日期、两个硬依赖——冻结 token 和 API mock——还有低端机动画降级作为带 owner 的风险。这些都进纪要，免得后面再扯皮。谢谢大家，开干。" },
     ],
   }},
-  "kickoff-fullstack": { version: "v4", task: {
+  "kickoff-fullstack": { version: "v5", task: {
     kind: "meeting", title: "动员会 · 全栈纵切", setting: "导出平台动员会，PM 主持。你认领端到端纵切。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
@@ -108,7 +108,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. So the slice is owned end to end, the spike and the integration fixtures are logged with owners, and we'll demo real progress weekly. That's the plan — let's build.", zh: "好。纵切端到端有 owner，spike 和集成 fixture 带 owner 记下了，我们每周演示真实进展。计划就这样——开干。" },
     ],
   }},
-  "kickoff-qa": { version: "v4", task: {
+  "kickoff-qa": { version: "v5", task: {
     kind: "meeting", title: "动员会 · 测试策略", setting: "导出平台动员会，PM 主持。你是 QA 代表。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "devops", label: "DevOps 工程师", voice: "Katerina" }],
     turns: [
@@ -120,7 +120,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Excellent. Entry and exit criteria are agreed, the severity rubric is logged, and the shift-left ask — QA in requirement reviews — is in the plan. Quality is a shared condition now, not a gate at the end. Let's build.", zh: "很好。准入准出达成，定级标准记下了，左移请求——QA 参与需求评审——也进计划了。质量现在是共同条件，不是末尾的关卡。开干。" },
     ],
   }},
-  "kickoff-devops": { version: "v4", task: {
+  "kickoff-devops": { version: "v5", task: {
     kind: "meeting", title: "动员会 · 交付平台", setting: "导出平台动员会，PM 主持。你是 DevOps 代表。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }],
     turns: [
@@ -132,7 +132,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Great. Environments ready week one, gates that catch config drift, a drilled rollback under five minutes, and resettable isolated staging — all logged with dates and owners. The platform is a deliverable. Let's build.", zh: "好。环境第一周就绪、门禁拦配置漂移、演练过的五分钟内回滚、可重置隔离 staging——都带日期和 owner 记下了。平台是交付物。开干。" },
     ],
   }},
-  "kickoff-project-manager": { version: "v4", task: {
+  "kickoff-project-manager": { version: "v5", task: {
     kind: "meeting", title: "动员会 · 交付计划", setting: "导出平台动员会，你主持并讲交付计划。你是项目经理。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Ryan" }],
     turns: [
@@ -145,7 +145,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "product", move: "close", en: "Good. Milestones dated and owned, governance and escalation agreed, and the recovery option logged. That's a plan we can all commit to. Let's build.", zh: "好。里程碑带日期和 owner，治理和升级路径达成，恢复选项记下了。这是大家都能承诺的计划。开干。" },
     ],
   }},
-  "kickoff-product-manager": { version: "v4", task: {
+  "kickoff-product-manager": { version: "v5", task: {
     kind: "meeting", title: "动员会 · 产品框架", setting: "导出平台动员会，你讲产品问题框架。你是产品经理。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }],
     turns: [
@@ -158,7 +158,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- weekly-sync (周会) ----
-  "weekly-sync-fullstack": { version: "v4", task: {
+  "weekly-sync-fullstack": { version: "v5", task: {
     kind: "meeting", title: "周会 · 全栈工作流", setting: "团队周会，PM 主持，各工作流汇报。你是全栈。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
@@ -170,7 +170,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Great. The fix-option date is logged, QA joins error-path design early, and the risks have owners. That's a solid week — let's keep the momentum. Same time next week.", zh: "好。修复选项日期记下了，QA 提前介入错误路径设计，风险有 owner。这周很扎实——保持势头。下周同一时间。" },
     ],
   }},
-  "weekly-sync-frontend": { version: "v4", task: {
+  "weekly-sync-frontend": { version: "v5", task: {
     kind: "meeting", title: "周会 · 前端工作流", setting: "团队周会，PM 主持。你是前端。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "design", label: "设计师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
@@ -182,7 +182,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. Token freeze is logged with a change-control path, so late changes go through impact assessment rather than silently causing rework. Thanks all — next week.", zh: "好。token 冻结带变更通道记下了，临时改动走影响评估，不会悄悄造成返工。谢谢大家——下周见。" },
     ],
   }},
-  "weekly-sync-backend": { version: "v4", task: {
+  "weekly-sync-backend": { version: "v5", task: {
     kind: "meeting", title: "周会 · 后端工作流", setting: "团队周会，PM 主持。你是后端。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "devops", label: "DevOps 工程师", voice: "Jennifer" }],
     turns: [
@@ -194,7 +194,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. The window decision and DBA review are logged with a deadline, so release isn't a last-minute scramble. Thanks everyone — next week.", zh: "好。窗口决定和 DBA 评审带截止记下了，发布就不会临阵手忙脚乱。谢谢各位——下周见。" },
     ],
   }},
-  "weekly-sync-qa": { version: "v4", task: {
+  "weekly-sync-qa": { version: "v5", task: {
     kind: "meeting", title: "周会 · 质量周报", setting: "团队周会，PM 主持。你是测试。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "devops", label: "DevOps 工程师", voice: "Jennifer" }, { key: "backend", label: "后端工程师", voice: "Katerina" }],
     turns: [
@@ -206,7 +206,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. The fallback env and re-check time are logged, with the consequence if neither lands. We'll know by Tuesday noon. Thanks all — next week.", zh: "好。替代环境和复核时间记下了，还有都不落地时的后果。周二中午前见分晓。谢谢大家——下周见。" },
     ],
   }},
-  "weekly-sync-devops": { version: "v4", task: {
+  "weekly-sync-devops": { version: "v5", task: {
     kind: "meeting", title: "周会 · 平台周报", setting: "团队周会，PM 主持。你是 DevOps。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }],
     turns: [
@@ -218,7 +218,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. The cert approval is logged with a deadline that leaves lead time, and the rollback drill is scheduled. Predictable, not heroic. Thanks — next week.", zh: "好。证书审批带留有提前量的截止记下了，回滚演练也排了。要可预期，不要救火。谢谢——下周见。" },
     ],
   }},
-  "weekly-sync-project-manager": { version: "v4", task: {
+  "weekly-sync-project-manager": { version: "v5", task: {
     kind: "meeting", title: "周会 · 项目状态", setting: "项目周会，你做项目状态汇报。你是项目经理。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Ryan" }],
     turns: [
@@ -231,7 +231,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "backend", move: "close", en: "Good. Decision made and logged, risks have owners, and the dependency has a next check. That's a sync that actually moved us forward. Next week.", zh: "好。决定做了、记下了，风险有 owner，依赖有下次检查。这才是真正推动我们的周会。下周见。" },
     ],
   }},
-  "weekly-sync-product-manager": { version: "v4", task: {
+  "weekly-sync-product-manager": { version: "v5", task: {
     kind: "meeting", title: "周会 · 产品周报", setting: "团队周会，你做产品侧汇报。你是产品经理。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }],
     turns: [
@@ -244,7 +244,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- retro (总结会) ----
-  "retro-fullstack": { version: "v4", task: {
+  "retro-fullstack": { version: "v5", task: {
     kind: "meeting", title: "总结会 · 跨层视角", setting: "迭代总结会，PM 主持，blameless。你是全栈。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
@@ -256,7 +256,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. The gate is owned, and we'll check the seam-defect count at the next retro to see if it actually moved. That's a closed loop, not a hope. Thanks all.", zh: "好。门禁有 owner，下次总结会我们看接缝缺陷数有没有真降。这是闭环，不是许愿。谢谢大家。" },
     ],
   }},
-  "retro-frontend": { version: "v4", task: {
+  "retro-frontend": { version: "v5", task: {
     kind: "meeting", title: "总结会 · 前端视角", setting: "迭代总结会，PM 主持，blameless。你是前端。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "design", label: "设计师", voice: "Katerina" }, { key: "qa", label: "测试工程师", voice: "Jennifer" }],
     turns: [
@@ -268,7 +268,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. A token freeze plus a change-control path with impact assessment — that balances stability and flexibility. Owned, and we'll check rework hours next retro. Thanks.", zh: "好。token 冻结加带影响评估的变更通道——兼顾稳定和灵活。有 owner，下次总结会看返工工时。谢谢。" },
     ],
   }},
-  "retro-backend": { version: "v4", task: {
+  "retro-backend": { version: "v5", task: {
     kind: "meeting", title: "总结会 · 后端视角", setting: "迭代总结会，PM 主持，blameless。你是后端。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "devops", label: "DevOps 工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }],
     turns: [
@@ -280,7 +280,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. A migration checklist plus a staging rehearsal, owned, and we'll check for zero surprises next sprint. That's how we stop repeating this. Thanks all.", zh: "好。迁移清单加 staging 演练，有 owner，下迭代看是否零意外。这样才不再重蹈覆辙。谢谢大家。" },
     ],
   }},
-  "retro-qa": { version: "v4", task: {
+  "retro-qa": { version: "v5", task: {
     kind: "meeting", title: "总结会 · 质量视角", setting: "迭代总结会，PM 主持，blameless。你是测试。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "devops", label: "DevOps 工程师", voice: "Katerina" }],
     turns: [
@@ -292,7 +292,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. Production-like data plus failure injection in regression, and the case-review checklist item — all owned. We'll verify at the next retro. Thanks everyone.", zh: "好。类生产数据加回归里的失败注入，还有用例评审检查项——都有 owner。下次总结会验证。谢谢大家。" },
     ],
   }},
-  "retro-devops": { version: "v4", task: {
+  "retro-devops": { version: "v5", task: {
     kind: "meeting", title: "总结会 · 平台视角", setting: "迭代总结会，PM 主持，blameless。你是 DevOps。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }],
     turns: [
@@ -304,7 +304,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. Config-diff gate plus a monthly timed drill, owned, and we'll review failure count and recovery time next retro. Measurable, not aspirational. Thanks.", zh: "好。配置 diff 门禁加每月计时演练，有 owner，下次总结会看失败数和恢复时间。可测，不是空想。谢谢。" },
     ],
   }},
-  "retro-project-manager": { version: "v4", task: {
+  "retro-project-manager": { version: "v5", task: {
     kind: "meeting", title: "总结会 · 主持闭环", setting: "迭代总结会，你主持。你是项目经理。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "product", label: "产品经理", voice: "Ryan" }],
     turns: [
@@ -317,7 +317,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good. Two actions — earlier test entry and migration rehearsal — each with an owner and a due date we'll check next retro. That's a retro that closes the loop. Thanks all.", zh: "好。两个行动——提前测试准入、迁移演练——各带 owner 和到期日，下次总结会检查。这才是闭环的总结会。谢谢大家。" },
     ],
   }},
-  "retro-product-manager": { version: "v4", task: {
+  "retro-product-manager": { version: "v5", task: {
     kind: "meeting", title: "总结会 · 产品视角", setting: "迭代总结会，PM 主持，blameless。你是产品经理。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }],
     turns: [
@@ -330,7 +330,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- requirement-clarify (需求评审) ----
-  "requirement-clarify-fullstack": { version: "v4", task: {
+  "requirement-clarify-fullstack": { version: "v5", task: {
     kind: "meeting", title: "需求评审 · 全栈", setting: "需求评审会，产品讲需求，工程澄清。你是全栈。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "qa", label: "测试工程师", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
@@ -343,7 +343,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "product", move: "close", en: "Good — scope agreed: CSV of current filter, role permissions, volume cap. I'll rewrite the story with testable criteria. Thanks everyone.", zh: "好——范围达成：当前筛选 CSV、角色权限、量级上限。我带可测标准重写故事。谢谢大家。" },
     ],
   }},
-  "requirement-clarify-frontend": { version: "v4", task: {
+  "requirement-clarify-frontend": { version: "v5", task: {
     kind: "meeting", title: "需求评审 · 前端", setting: "需求评审会，产品讲需求。你是前端。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "design", label: "设计师", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Jennifer" }],
     turns: [
@@ -356,7 +356,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "product", move: "close", en: "Good — breakpoints and degraded states agreed, with a state matrix for testing. I'll rewrite the story. Thanks all.", zh: "好——断点和降级状态达成，带测试状态矩阵。我重写故事。谢谢大家。" },
     ],
   }},
-  "requirement-clarify-backend": { version: "v4", task: {
+  "requirement-clarify-backend": { version: "v5", task: {
     kind: "meeting", title: "需求评审 · 后端", setting: "需求评审会，产品讲需求。你是后端。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "frontend", label: "前端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Ryan" }],
     turns: [
@@ -369,7 +369,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "product", move: "close", en: "Good — polling MVP with a version token, testable conflict cases. Much cheaper than WebSockets and it fits the need. I'll rewrite the story. Thanks.", zh: "好——带版本号的轮询 MVP，可测冲突用例。比 WebSocket 便宜得多又满足需求。我重写故事。谢谢。" },
     ],
   }},
-  "requirement-clarify-qa": { version: "v4", task: {
+  "requirement-clarify-qa": { version: "v5", task: {
     kind: "meeting", title: "需求评审 · 测试", setting: "需求评审会，产品讲需求。你是测试。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Ryan" }],
     turns: [
@@ -382,7 +382,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "product", move: "close", en: "Good — testable criteria per failure class, and QA joins design reviews so the criteria stay the regression baseline. I'll rewrite the story. Thanks.", zh: "好——每类失败的可测标准，QA 参与设计评审让标准保持为回归基线。我重写故事。谢谢。" },
     ],
   }},
-  "requirement-clarify-devops": { version: "v4", task: {
+  "requirement-clarify-devops": { version: "v5", task: {
     kind: "meeting", title: "需求评审 · DevOps", setting: "需求评审会，产品讲需求。你是 DevOps。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -395,7 +395,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "product", move: "close", en: "Good — DR with a quarterly restore drill and a measured recovery time. Cheap, proven, and it fits the need. I'll rewrite the story. Thanks.", zh: "好——带季度恢复演练和实测恢复时间的灾备。便宜、可证明、满足需求。我重写故事。谢谢。" },
     ],
   }},
-  "requirement-clarify-project-manager": { version: "v4", task: {
+  "requirement-clarify-project-manager": { version: "v5", task: {
     kind: "meeting", title: "需求评审 · 项目经理", setting: "需求评审会，stakeholder 提「尽快」需求。你是项目经理。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "stakeholder", label: "业务方", voice: "Ryan" }],
     turns: [
@@ -407,7 +407,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "product", move: "close", en: "Understood — options logged with costs and dates, decision due Friday, and the default if we don't decide. That's a real trade-off, not absorbed pressure. Thanks.", zh: "明白——选项带代价和日期记下了，周五前决定，还有不决定的默认。这是真正的取舍，不是默默吸收压力。谢谢。" },
     ],
   }},
-  "requirement-clarify-product-manager": { version: "v4", task: {
+  "requirement-clarify-product-manager": { version: "v5", task: {
     kind: "meeting", title: "需求评审 · 产品经理", setting: "需求评审会，你讲需求并与工程谈判范围。你是产品经理。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }],
     turns: [
@@ -420,7 +420,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- design-critique (设计评审) — backend already has one at v3 ----
-  "design-critique-frontend": { version: "v4", task: {
+  "design-critique-frontend": { version: "v5", task: {
     kind: "meeting", title: "设计评审 · 前端可行性", setting: "结算页设计评审，设计师讲稿。你是前端。",
     roles: [{ key: "design", label: "设计师", voice: "Katerina" }, { key: "product", label: "产品经理", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Jennifer" }],
     turns: [
@@ -432,7 +432,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "design", move: "close", en: "Great feedback — I'll add the low-end fallback and the empty states, and define the breakpoints. Thanks for catching these before handoff.", zh: "反馈很好——我补低端降级和空状态，定义断点。谢谢交接前抓住这些。" },
     ],
   }},
-  "design-critique-fullstack": { version: "v4", task: {
+  "design-critique-fullstack": { version: "v5", task: {
     kind: "meeting", title: "设计评审 · 全栈接缝", setting: "下单流程端到端设计评审。你是全栈。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Ryan" }],
     turns: [
@@ -444,7 +444,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "product", move: "close", en: "Good — the seam and the pending/failed states are defined, with a reconciliation owner and a week-one spike. That's the cross-layer risk handled. Thanks.", zh: "好——接缝和 pending/failed 态定义了，带兜底 owner 和第一周 spike。跨层风险处理了。谢谢。" },
     ],
   }},
-  "design-critique-qa": { version: "v4", task: {
+  "design-critique-qa": { version: "v5", task: {
     kind: "meeting", title: "设计评审 · 可测性", setting: "上传功能设计评审。你是测试。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Ryan" }],
     turns: [
@@ -456,7 +456,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "product", move: "close", en: "Good — failure classes, a queryable status endpoint, and observable branches are now design requirements, not retrofits. Thanks for pushing on this early.", zh: "好——失败类别、可查询状态端点、可观测分支现在是设计要求，不是后补。谢谢早期就推动这些。" },
     ],
   }},
-  "design-critique-devops": { version: "v4", task: {
+  "design-critique-devops": { version: "v5", task: {
     kind: "meeting", title: "设计评审 · 运维面", setting: "导出 worker + 队列设计评审。你是 DevOps。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "product", label: "产品经理", voice: "Katerina" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -468,7 +468,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good — dead-letter with alerting and replay, single config source, and capacity isolation, all owned. The operability side is handled. Thanks.", zh: "好——带告警和重放的死信、单一配置源、容量隔离，都有 owner。运维面处理了。谢谢。" },
     ],
   }},
-  "design-critique-product-manager": { version: "v4", task: {
+  "design-critique-product-manager": { version: "v5", task: {
     kind: "meeting", title: "设计评审 · 问题对照", setting: "导出功能设计评审。你是产品经理。",
     roles: [{ key: "design", label: "设计师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -481,7 +481,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- test-case-review (用例评审) ----
-  "test-case-review-qa": { version: "v4", task: {
+  "test-case-review-qa": { version: "v5", task: {
     kind: "meeting", title: "用例评审 · QA 主持", setting: "支付模块用例评审，你主持。你是测试。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -493,7 +493,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good — coverage rationale agreed, trims logged by risk with owners, and the testability hooks requested. That's a review that actually improved the plan. Thanks.", zh: "好——覆盖逻辑达成，裁剪按风险带 owner 记录，可测性钩子已请求。这才是真正改进了计划的评审。谢谢。" },
     ],
   }},
-  "test-case-review-backend": { version: "v4", task: {
+  "test-case-review-backend": { version: "v5", task: {
     kind: "meeting", title: "用例评审 · 后端补位", setting: "支付回调用例评审，QA 主持。你是后端。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "frontend", label: "前端工程师", voice: "Jennifer" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -505,7 +505,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good — internal failure paths added, and the replay hook and seed fixtures are owned with a date. Now those paths are drivable, not theoretical. Thanks.", zh: "好——内部失败路径加了，重放钩子和种子 fixture 带日期有 owner。这些路径可驱动了，不是理论。谢谢。" },
     ],
   }},
-  "test-case-review-fullstack": { version: "v4", task: {
+  "test-case-review-fullstack": { version: "v5", task: {
     kind: "meeting", title: "用例评审 · 全栈接缝", setting: "支付纵切用例评审。你是全栈。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Ryan" }],
     turns: [
@@ -517,7 +517,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good — the seam matrix is added and the integration fixtures are owned, so each combination is drivable. That closes the cross-layer gap. Thanks.", zh: "好——接缝矩阵加了，集成 fixture 有 owner，每个组合可驱动。跨层缺口补上了。谢谢。" },
     ],
   }},
-  "test-case-review-frontend": { version: "v4", task: {
+  "test-case-review-frontend": { version: "v5", task: {
     kind: "meeting", title: "用例评审 · 前端状态", setting: "结算页用例评审。你是前端。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "design", label: "设计师", voice: "Ryan" }],
     turns: [
@@ -529,7 +529,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good — UI states and accessibility checks added, with injection hooks and visual baselines owned. Now they're reproducible. Thanks.", zh: "好——UI 状态和无障碍检查加了，注入钩子和视觉基线有 owner。现在可复现了。谢谢。" },
     ],
   }},
-  "test-case-review-devops": { version: "v4", task: {
+  "test-case-review-devops": { version: "v5", task: {
     kind: "meeting", title: "用例评审 · 失败注入", setting: "流水线改造用例评审。你是 DevOps。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -542,7 +542,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- code-review (代码评审会) ----
-  "code-review-frontend": { version: "v4", task: {
+  "code-review-frontend": { version: "v5", task: {
     kind: "meeting", title: "代码评审 · 前端", setting: "结算页 PR 评审会。你是前端作者。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "fullstack", label: "全栈工程师", voice: "Ryan" }],
     turns: [
@@ -554,7 +554,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "fullstack", move: "close", en: "Good — deterministic waits and generated types agreed, with pairing set. Thanks for taking the feedback constructively.", zh: "好——确定性等待和生成类型达成，结对安排。谢谢建设性地接受反馈。" },
     ],
   }},
-  "code-review-backend": { version: "v4", task: {
+  "code-review-backend": { version: "v5", task: {
     kind: "meeting", title: "代码评审 · 后端", setting: "导出接口 PR 评审会。你是后端作者。",
     roles: [{ key: "frontend", label: "前端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "devops", label: "DevOps 工程师", voice: "Ryan" }],
     turns: [
@@ -566,7 +566,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good — distinct error codes, a row cap, and the async job path agreed before freeze. Thanks, that's a much safer contract.", zh: "好——冻结前达成独立错误码、行数上限、异步任务路径。谢谢，契约安全多了。" },
     ],
   }},
-  "code-review-fullstack": { version: "v4", task: {
+  "code-review-fullstack": { version: "v5", task: {
     kind: "meeting", title: "代码评审 · 全栈", setting: "跨层 PR 评审会。你是全栈评审者。",
     roles: [{ key: "frontend", label: "前端工程师", voice: "Jennifer" }, { key: "backend", label: "后端工程师", voice: "Katerina" }, { key: "qa", label: "测试工程师", voice: "Ryan" }],
     turns: [
@@ -578,7 +578,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good — the contract drift is a blocker with a generated-types fix and a CI gate, naming left as follow-up, pairing set. Thanks.", zh: "好——契约漂移是 blocker，带生成类型修复和 CI 门禁，命名留作后续，结对安排。谢谢。" },
     ],
   }},
-  "code-review-qa": { version: "v4", task: {
+  "code-review-qa": { version: "v5", task: {
     kind: "meeting", title: "代码评审 · 测试代码", setting: "PR 测试代码评审会。你是测试评审者。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }, { key: "fullstack", label: "全栈工程师", voice: "Ryan" }],
     turns: [
@@ -590,7 +590,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "fullstack", move: "close", en: "Good — deterministic waits and behavior assertions agreed, with pairing. Thanks for pushing on reliability rather than just green checks.", zh: "好——确定性等待和行为断言达成，结对。谢谢推动可靠性，不只是绿勾。" },
     ],
   }},
-  "code-review-devops": { version: "v4", task: {
+  "code-review-devops": { version: "v5", task: {
     kind: "meeting", title: "代码评审 · IaC", setting: "IaC / 流水线 PR 评审会。你是 DevOps 评审者。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "pm", label: "项目经理", voice: "Katerina" }, { key: "qa", label: "测试工程师", voice: "Ryan" }],
     turns: [
@@ -603,7 +603,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- triage (Triage / 报 Bug 会) ----
-  "triage-qa": { version: "v4", task: {
+  "triage-qa": { version: "v5", task: {
     kind: "meeting", title: "Triage · QA 主持", setting: "Bug triage 会，你主持。你是测试。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }, { key: "product", label: "产品经理", voice: "Ryan" }],
     turns: [
@@ -615,7 +615,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "backend", move: "close", en: "Good — routed with a constructive evidence ask and a severity rationale, prioritizing the repro. That's triage that moves things forward. Thanks.", zh: "好——带建设性补证据请求和定级理由路由，优先复现。这才是推动事情的 triage。谢谢。" },
     ],
   }},
-  "triage-fullstack": { version: "v4", task: {
+  "triage-fullstack": { version: "v5", task: {
     kind: "meeting", title: "Triage · 全栈", setting: "Bug triage 会。你是全栈。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Ryan" }],
     turns: [
@@ -627,7 +627,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good — ownership split by evidence, the seam investigation owned, and the write-path routed with the trace attached. No ping-pong. Thanks.", zh: "好——按证据拆分归属，接缝调查有 owner，写入路径带 trace 路由。不乒乓。谢谢。" },
     ],
   }},
-  "triage-frontend": { version: "v4", task: {
+  "triage-frontend": { version: "v5", task: {
     kind: "meeting", title: "Triage · 前端", setting: "Bug triage 会。你是前端。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "product", label: "产品经理", voice: "Ryan" }],
     turns: [
@@ -639,7 +639,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good — info ask sent, browser matrix running, functional classification set. We're finding it, not burying it. Thanks.", zh: "好——补信息已发，浏览器矩阵在跑，功能分类定了。我们在找它，不是埋它。谢谢。" },
     ],
   }},
-  "triage-backend": { version: "v4", task: {
+  "triage-backend": { version: "v5", task: {
     kind: "meeting", title: "Triage · 后端", setting: "Bug triage 会。你是后端。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "frontend", label: "前端工程师", voice: "Jennifer" }, { key: "product", label: "产品经理", voice: "Ryan" }],
     turns: [
@@ -651,7 +651,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good — fix owned with a date, pagination workaround sent to the reporter, severity justified by scope. That's responsible triage. Thanks.", zh: "好——修复带日期有 owner，分页临时方案发给报告者，定级按范围有理。这是负责任的 triage。谢谢。" },
     ],
   }},
-  "triage-devops": { version: "v4", task: {
+  "triage-devops": { version: "v5", task: {
     kind: "meeting", title: "Triage · DevOps", setting: "告警 triage 会。你是 DevOps。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -663,7 +663,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "backend", move: "close", en: "Good — classified as a spike with metrics, no page, and the threshold plus runbook owned. We're protecting the signal, not just closing tickets. Thanks.", zh: "好——带指标分类为尖峰，不 page，阈值和 runbook 有 owner。我们在保护信号，不只是关单。谢谢。" },
     ],
   }},
-  "triage-product-manager": { version: "v4", task: {
+  "triage-product-manager": { version: "v5", task: {
     kind: "meeting", title: "Triage · 产品", setting: "Bug triage 会。你是产品经理。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -676,7 +676,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- postmortem (事故复盘会) ----
-  "postmortem-backend": { version: "v4", task: {
+  "postmortem-backend": { version: "v5", task: {
     kind: "meeting", title: "复盘 · 后端", setting: "支付事故复盘会，blameless。你是后端。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "devops", label: "DevOps 工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }],
     turns: [
@@ -688,7 +688,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good — idempotency fix owned, failure-injection tests and reconciliation alerting assigned, follow-up in two weeks. That closes the loop. Thanks.", zh: "好——幂等修复有 owner，失败注入测试和对账告警分配了，两周后复查。闭环了。谢谢。" },
     ],
   }},
-  "postmortem-devops": { version: "v4", task: {
+  "postmortem-devops": { version: "v5", task: {
     kind: "meeting", title: "复盘 · DevOps", setting: "部署事故复盘会，blameless。你是 DevOps。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }],
     turns: [
@@ -700,7 +700,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good — local cache plus a timed pull drill owned, with a measured threshold. We'll know it works before we need it. Thanks.", zh: "好——本地缓存加计时拉取演练有 owner，带实测阈值。需要之前就知道它有效。谢谢。" },
     ],
   }},
-  "postmortem-fullstack": { version: "v4", task: {
+  "postmortem-fullstack": { version: "v5", task: {
     kind: "meeting", title: "复盘 · 全栈", setting: "订单丢失事故复盘会，你主导跨层时间线。你是全栈。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }],
     turns: [
@@ -712,7 +712,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good — combined contributing causes, no scapegoat, and the seam-timing action owned jointly with a follow-up. That's a real postmortem. Thanks.", zh: "好——共同多因，不找替罪羊，接缝时序行动共担带复查。这才是真正的复盘。谢谢。" },
     ],
   }},
-  "postmortem-frontend": { version: "v4", task: {
+  "postmortem-frontend": { version: "v5", task: {
     kind: "meeting", title: "复盘 · 前端", setting: "坏 bundle 白屏事故复盘会，blameless。你是前端。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "devops", label: "DevOps 工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }],
     turns: [
@@ -724,7 +724,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good — RUM alerting owned, canary gate with DevOps, and a bad-bundle regression case. Next time the page tells us in seconds. Thanks.", zh: "好——RUM 告警有 owner，跟 DevOps 的灰度门禁，坏 bundle 回归用例。下次页面几秒内告诉我们。谢谢。" },
     ],
   }},
-  "postmortem-qa": { version: "v4", task: {
+  "postmortem-qa": { version: "v5", task: {
     kind: "meeting", title: "复盘 · 测试", setting: "逃逸缺陷事故复盘会，blameless。你是测试。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "devops", label: "DevOps 工程师", voice: "Katerina" }],
     turns: [
@@ -736,7 +736,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good — production-like data, failure injection in regression, and the case-review checklist item, all owned. We verify next retro. Thanks.", zh: "好——类生产数据、回归失败注入、用例评审检查项，都有 owner。下次总结会验证。谢谢。" },
     ],
   }},
-  "postmortem-project-manager": { version: "v4", task: {
+  "postmortem-project-manager": { version: "v5", task: {
     kind: "meeting", title: "复盘 · 沟通线", setting: "事故复盘会，你负责沟通线复盘。你是项目经理。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "devops", label: "DevOps 工程师", voice: "Katerina" }, { key: "product", label: "产品经理", voice: "Ryan" }],
     turns: [
@@ -749,7 +749,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- demo (Feature Demo 会) ----
-  "demo-product-manager": { version: "v4", task: {
+  "demo-product-manager": { version: "v5", task: {
     kind: "meeting", title: "Demo · 产品", setting: "向 stakeholder 做功能 demo。你是产品经理。",
     roles: [{ key: "stakeholder", label: "业务方", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }],
     turns: [
@@ -761,7 +761,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "stakeholder", move: "close", en: "Clear — I can see the outcome and the metric. Send the feedback link and I'll route it. Thanks, that was useful.", zh: "清楚——我能看到结果和指标。发反馈链接我来转。谢谢，很有用。" },
     ],
   }},
-  "demo-fullstack": { version: "v4", task: {
+  "demo-fullstack": { version: "v5", task: {
     kind: "meeting", title: "Demo · 全栈纵切", setting: "向 stakeholder demo 下单纵切。你是全栈。",
     roles: [{ key: "stakeholder", label: "业务方", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
@@ -773,7 +773,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "stakeholder", move: "close", en: "The recovery story is exactly what I needed to see. Thanks — that builds real confidence.", zh: "恢复故事正是我需要看到的。谢谢——这建立了真正的信心。" },
     ],
   }},
-  "demo-frontend": { version: "v4", task: {
+  "demo-frontend": { version: "v5", task: {
     kind: "meeting", title: "Demo · 前端", setting: "向 stakeholder demo 新结算页。你是前端。",
     roles: [{ key: "stakeholder", label: "业务方", voice: "Ryan" }, { key: "design", label: "设计师", voice: "Katerina" }, { key: "qa", label: "测试工程师", voice: "Jennifer" }],
     turns: [
@@ -785,7 +785,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "stakeholder", move: "close", en: "Good — I can see the keyboard path and the perf number. Where do I send feedback? Thanks.", zh: "好——我能看到键盘路径和性能数字。反馈发哪？谢谢。" },
     ],
   }},
-  "demo-backend": { version: "v4", task: {
+  "demo-backend": { version: "v5", task: {
     kind: "meeting", title: "Demo · 后端 API", setting: "向消费方团队 demo 导出 API。你是后端。",
     roles: [{ key: "frontend", label: "前端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -797,7 +797,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good — contract, error cases, limits, and the integration date are clear. Let's book the joint debugging. Thanks.", zh: "好——契约、错误情况、边界、集成日期都清楚。约联调吧。谢谢。" },
     ],
   }},
-  "demo-devops": { version: "v4", task: {
+  "demo-devops": { version: "v5", task: {
     kind: "meeting", title: "Demo · 平台能力", setting: "向工程团队 demo 平台能力。你是 DevOps。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [
@@ -810,7 +810,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
     ],
   }},
   // ---- debug-help (求助 Debugging 会) ----
-  "debug-help-backend": { version: "v4", task: {
+  "debug-help-backend": { version: "v5", task: {
     kind: "meeting", title: "求助 · 后端", setting: "调试求助会。你是后端，排查间歇 500。",
     roles: [{ key: "devops", label: "DevOps 工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "fullstack", label: "全栈工程师", voice: "Ryan" }],
     turns: [
@@ -822,7 +822,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "fullstack", move: "close", en: "Good — let's pull the slow-query logs together and correlate. Thanks for bringing the evidence, that saves us an hour.", zh: "好——一起拉慢查询日志关联。谢谢带着证据来，省了我们一小时。" },
     ],
   }},
-  "debug-help-fullstack": { version: "v4", task: {
+  "debug-help-fullstack": { version: "v5", task: {
     kind: "meeting", title: "求助 · 全栈", setting: "调试求助会。你是全栈，排查跨层间歇 bug。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }, { key: "qa", label: "测试工程师", voice: "Ryan" }],
     turns: [
@@ -834,7 +834,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "qa", move: "close", en: "Good — let's correlate callback IDs to order IDs together for an hour today. Thanks for the clear ask.", zh: "好——今天一起花一小时把回调 ID 关联到订单 ID。谢谢请求清晰。" },
     ],
   }},
-  "debug-help-frontend": { version: "v4", task: {
+  "debug-help-frontend": { version: "v5", task: {
     kind: "meeting", title: "求助 · 前端", setting: "调试求助会。你是前端，排查仅生产白屏。",
     roles: [{ key: "devops", label: "DevOps 工程师", voice: "Jennifer" }, { key: "backend", label: "后端工程师", voice: "Katerina" }, { key: "qa", label: "测试工程师", voice: "Ryan" }],
     turns: [
@@ -846,7 +846,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "backend", move: "close", en: "Good — I'll enable sourcemap upload so you can read the trace. Thanks for narrowing it down.", zh: "好——我开 sourcemap 上传让你能读 trace。谢谢缩小了范围。" },
     ],
   }},
-  "debug-help-qa": { version: "v4", task: {
+  "debug-help-qa": { version: "v5", task: {
     kind: "meeting", title: "求助 · 测试", setting: "调试求助会。你是测试，排查 flaky 用例。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "devops", label: "DevOps 工程师", voice: "Katerina" }, { key: "fullstack", label: "全栈工程师", voice: "Ryan" }],
     turns: [
@@ -858,7 +858,7 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "fullstack", move: "close", en: "Good — let's walk the sequence together and distinguish a real race from a short wait. Thanks for not just disabling it.", zh: "好——一起走时序，区分真竞态和等待不足。谢谢没有直接 disable。" },
     ],
   }},
-  "debug-help-devops": { version: "v4", task: {
+  "debug-help-devops": { version: "v5", task: {
     kind: "meeting", title: "求助 · DevOps", setting: "调试求助会。你是 DevOps，排查部署失败。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "platform", label: "平台团队", voice: "Katerina" }, { key: "pm", label: "项目经理", voice: "Ryan" }],
     turns: [

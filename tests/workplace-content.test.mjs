@@ -139,12 +139,12 @@ test("each scenario's register ladders have all three rungs", () => {
   }
 });
 
-test("flagship packs carry conversation drills and realistic meetings (v5)", () => {
+test("flagship packs carry conversation drills and realistic meetings (v6)", () => {
   const flagships = ["design-critique-backend", "kickoff-backend", "standup-frontend"];
   const convs = workplaceContent.filter(s => s.tasks.some(t => t.kind === "conversation"));
   assert.deepEqual(convs.map(s => s.id).sort(), flagships);
   for (const s of convs) {
-    assert.equal(s.version, "v5", s.id);
+    assert.equal(s.version, "v6", s.id);
     const t = s.tasks.find(x => x.kind === "conversation");
     const speaking = new Set(t.turns.filter(x => x.kind === "counterpart").map(x => x.role));
     assert.ok(speaking.size >= 2, `${s.id} needs ≥2 counterpart roles`);
@@ -165,6 +165,41 @@ test("every meeting runs a real flow with a learner Q&A exchange", () => {
       (x.kind === "say" && x.move === "question" && x.to === "learner" && t.turns[i + 1]?.kind === "act") ||
       (x.kind === "act" && x.expect === "ask" && t.turns[i + 1]?.kind === "say" && t.turns[i + 1].move === "answer"));
     assert.ok(hasQA, `${s.id} needs a learner Q&A exchange`);
+  }
+});
+
+// Design review P1-B: difficulty gradient. Every pack carries a level from the
+// documented surface rubric; each switchable role gets a foundation→advanced path.
+test("every pack carries a valid difficulty level", () => {
+  const levels = ["foundation", "working", "advanced"];
+  for (const s of workplaceContent) assert.ok(levels.includes(s.level), `${s.id}: ${s.level}`);
+  const count = lv => workplaceContent.filter(s => s.level === lv).length;
+  assert.equal(count("foundation"), 14); // standup 7 + async-message 7
+  assert.equal(count("working"), 47);
+  assert.equal(count("advanced"), 19); // kickoff 7 + design-critique 6 + postmortem 6
+});
+
+test("level rubric is surface-consistent and documented", async () => {
+  const { SURFACE_LEVEL } = await import("../lib/workplace/content/index.ts");
+  for (const s of workplaceContent) assert.equal(s.level, SURFACE_LEVEL[s.surface], s.id);
+  assert.equal(SURFACE_LEVEL.standup, "foundation");
+  assert.equal(SURFACE_LEVEL["code-review"], "working");
+  assert.equal(SURFACE_LEVEL.kickoff, "advanced");
+});
+
+test("every switchable role spans the full difficulty gradient", () => {
+  const roles = ["frontend", "backend", "fullstack", "qa", "devops", "project-manager", "product-manager"];
+  for (const role of roles) {
+    const levels = new Set(workplaceContent.filter(s => s.roleLens === role).map(s => s.level));
+    for (const lv of ["foundation", "working", "advanced"]) assert.ok(levels.has(lv), `${role} missing ${lv}`);
+  }
+});
+
+test("gradient republish versions: meetings v5, flagships v6, solo async v2", () => {
+  for (const s of workplaceContent) {
+    if (s.surface === "async-message") assert.equal(s.version, "v2", s.id);
+    else if (s.tasks.some(t => t.kind === "conversation")) assert.equal(s.version, "v6", s.id);
+    else assert.equal(s.version, "v5", s.id);
   }
 });
 

@@ -41,6 +41,11 @@ export function workplaceContentViolation(input: {
   evidence: string;
   /** The learner's submitted text; required for citation auditing. */
   response: string;
+  /** Audio attempts: grounded evidence is the prosody record + recordingId by
+   *  design; the learner-word citation lives in the feedback's precise-quote
+   *  section. Naming the recording OR quoting the learner satisfies the rule
+   *  (mirrors runner/content_rules.py and the shared _require_citation convention). */
+  recordingId?: string;
 }): WorkplaceContentViolation | null {
   const claim = [input.feedback, input.evidence].join(" ");
   if (bandMapping(claim)) {
@@ -61,7 +66,12 @@ export function workplaceContentViolation(input: {
       message: "Do not fabricate a colleague's reaction or quote. The coach only observes the learner's submitted text/audio.",
     };
   }
-  if (!citesLearnerText(input.evidence, input.response)) {
+  const cited = input.recordingId
+    ? input.evidence.includes(input.recordingId)
+      || citesLearnerText(input.feedback, input.response)
+      || citesLearnerText(input.evidence, input.response)
+    : citesLearnerText(input.evidence, input.response);
+  if (!cited) {
     return {
       code: "uncited_evidence",
       message: "Evidence must quote the learner's own wording so the review is auditable.",
