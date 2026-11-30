@@ -139,12 +139,12 @@ test("each scenario's register ladders have all three rungs", () => {
   }
 });
 
-test("flagship packs carry conversation drills and realistic meetings (v3)", () => {
+test("flagship packs carry conversation drills and realistic meetings (v4)", () => {
   const flagships = ["design-critique-backend", "kickoff-backend", "standup-frontend"];
   const convs = workplaceContent.filter(s => s.tasks.some(t => t.kind === "conversation"));
   assert.deepEqual(convs.map(s => s.id).sort(), flagships);
   for (const s of convs) {
-    assert.equal(s.version, "v3", s.id);
+    assert.equal(s.version, "v4", s.id);
     const t = s.tasks.find(x => x.kind === "conversation");
     const speaking = new Set(t.turns.filter(x => x.kind === "counterpart").map(x => x.role));
     assert.ok(speaking.size >= 2, `${s.id} needs ≥2 counterpart roles`);

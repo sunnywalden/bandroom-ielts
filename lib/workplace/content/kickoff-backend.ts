@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const kickoffBackend: ScenarioInput = {
   id: "kickoff-backend",
-  version: "v3",
+  version: "v4",
   surface: "kickoff",
   roleLens: "backend",
   situation: {
@@ -99,10 +99,10 @@ export const kickoffBackend: ScenarioInput = {
       title: "项目动员会 · 导出平台",
       setting: "导出平台动员会，PM 主持，产品讲问题、前端讲依赖，你代表后端提案并参与问答。",
       roles: [
-        { key: "pm", label: "项目经理", voice: "Ethan" },
-        { key: "pm-product", label: "产品经理", voice: "Serena" },
-        { key: "frontend-lead", label: "前端负责人", voice: "Cherry" },
-        { key: "qa-lead", label: "测试负责人", voice: "Chelsie" },
+        { key: "pm", label: "项目经理", voice: "Ryan" },
+        { key: "pm-product", label: "产品经理", voice: "Katerina" },
+        { key: "frontend-lead", label: "前端负责人", voice: "Jennifer" },
+        { key: "qa-lead", label: "测试负责人", voice: "Kiki" },
       ],
       turns: [
         { kind: "say", role: "pm", move: "open",
