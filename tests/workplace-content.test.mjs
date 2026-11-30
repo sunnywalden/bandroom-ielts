@@ -23,12 +23,14 @@ registerHooks({
 const { workplaceContent } = await import("../lib/workplace/content/index.ts");
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
 
-test("registry ships the M1+M2 lifecycle matrix (31 packs)", () => {
+test("registry ships the M1+M2 lifecycle matrix (36 packs)", () => {
   const ids = workplaceContent.map(s => s.id).sort();
   assert.deepEqual(ids, [
     "async-message-devops", "async-message-project-manager",
     "code-review-backend", "code-review-frontend",
-    "debug-help-backend", "demo-product-manager", "design-critique-frontend",
+    "debug-help-backend", "demo-product-manager",
+    "design-critique-backend", "design-critique-devops", "design-critique-frontend",
+    "design-critique-fullstack", "design-critique-product-manager", "design-critique-qa",
     "kickoff-backend", "kickoff-devops", "kickoff-frontend", "kickoff-fullstack", "kickoff-qa",
     "postmortem-backend", "postmortem-devops",
     "requirement-clarify-fullstack", "requirement-clarify-product-manager", "requirement-clarify-qa",
@@ -115,6 +117,11 @@ test("dev-cycle meeting surfaces each ship two complementary lenses", () => {
     const got = workplaceContent.filter(s => s.surface === surface).map(s => s.roleLens).sort();
     assert.deepEqual(got, lenses, surface);
   }
+});
+
+test("design critique covers six lenses, each with a distinct review angle", () => {
+  const got = workplaceContent.filter(s => s.surface === "design-critique").map(s => s.roleLens).sort();
+  assert.deepEqual(got, ["backend", "devops", "frontend", "fullstack", "product-manager", "qa"]);
 });
 
 test("each scenario's register ladders have all three rungs", () => {

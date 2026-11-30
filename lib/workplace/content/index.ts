@@ -40,6 +40,11 @@ import { weeklySyncProjectManager } from "./weekly-sync-project-manager";
 import { weeklySyncFullstack } from "./weekly-sync-fullstack";
 import { retroProjectManager } from "./retro-project-manager";
 import { retroQa } from "./retro-qa";
+import { designCritiqueBackend } from "./design-critique-backend";
+import { designCritiqueFullstack } from "./design-critique-fullstack";
+import { designCritiqueQa } from "./design-critique-qa";
+import { designCritiqueDevops } from "./design-critique-devops";
+import { designCritiqueProductManager } from "./design-critique-product-manager";
 
 export const workplaceContent: ScenarioInput[] = [
   standupFullstack,
@@ -73,6 +78,11 @@ export const workplaceContent: ScenarioInput[] = [
   weeklySyncFullstack,
   retroProjectManager,
   retroQa,
+  designCritiqueBackend,
+  designCritiqueFullstack,
+  designCritiqueQa,
+  designCritiqueDevops,
+  designCritiqueProductManager,
 ];
 export {
   standupFullstack,
@@ -106,4 +116,9 @@ export {
   weeklySyncFullstack,
   retroProjectManager,
   retroQa,
+  designCritiqueBackend,
+  designCritiqueFullstack,
+  designCritiqueQa,
+  designCritiqueDevops,
+  designCritiqueProductManager,
 };
