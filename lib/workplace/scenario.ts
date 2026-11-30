@@ -1,0 +1,146 @@
+// V2 workplace track — scenario content contract (deep module).
+//
+// The workplace track is the second functional track alongside IELTS prep. It
+// targets technical engineers' day-to-day communication (standup, code review,
+// debugging help, async messages). This module owns the scenario shape, its
+// validation, and content-addressing. It is pure (no IO) so it can be tested in
+// isolation; the catalog repository (catalog.ts) owns D1 access.
+//
+// Honesty: successCriteria are task-success behaviors, NEVER IELTS bands. The
+// runner's workplace rubric scores clarity/register/precision/actionability/
+// structure, not band descriptors.
+import { z } from "zod/v4";
+import { hash } from "@/lib/backup-format";
+
+export const SURFACES = [
+  // Daily high-frequency (first delivery priority).
+  "standup", "code-review", "debug-help", "async-message",
+  // Frequent.
+  "requirement-clarify", "triage",
+  // Secondary / low-frequency (deferred; interview is NOT day-to-day).
+  "demo", "interview", "postmortem", "design-critique",
+] as const;
+export type Surface = typeof SURFACES[number];
+
+export const ROLE_LENSES = ["fullstack", "architect", "qa", "pm", "designer"] as const;
+export type RoleLens = typeof ROLE_LENSES[number];
+
+export const WRITING_GENRES = [
+  "status-update", "ticket", "prd-summary", "review-comment", "incident-note", "postmortem",
+] as const;
+export type WritingGenre = typeof WRITING_GENRES[number];
+
+export type RegisterLadder = { direct: string; softened: string; diplomatic: string };
+
+export type WorkplaceTask =
+  | { kind: "spoken-turn"; brief: string; timeLimitSec: number }
+  | { kind: "written-artifact"; genre: WritingGenre; brief: string; wordRange: [number, number]; structureHints: string[] }
+  | { kind: "clarify-mcq"; prompt: string; choices: [string, string, string]; answer: number; why: string };
+
+export type WorkplaceScenario = {
+  id: string;
+  version: string;
+  sha256: string;
+  surface: Surface;
+  roleLens: RoleLens;
+  situation: { zh: string; en: string };
+  phraseBank: [string, string][];
+  collocations: [string, string][];
+  registerLadders: RegisterLadder[];
+  tasks: WorkplaceTask[];
+  successCriteria: string[];
+  rubricRef: string;
+  provenance: "original" | "synthetic";
+};
+
+const phrase = z.tuple([z.string().trim().min(1).max(200), z.string().trim().min(1).max(300)]);
+const ladder = z.strictObject({
+  direct: z.string().trim().min(1).max(400),
+  softened: z.string().trim().min(1).max(400),
+  diplomatic: z.string().trim().min(1).max(400),
+});
+const spokenTask = z.strictObject({
+  kind: z.literal("spoken-turn"),
+  brief: z.string().trim().min(1).max(1400),
+  timeLimitSec: z.number().int().min(5).max(300),
+});
+const writtenTask = z.strictObject({
+  kind: z.literal("written-artifact"),
+  genre: z.enum(WRITING_GENRES),
+  brief: z.string().trim().min(1).max(1400),
+  wordRange: z.tuple([z.number().int().min(1), z.number().int().min(1)]),
+  structureHints: z.array(z.string().trim().min(1).max(200)).min(1).max(8),
+});
+const mcqTask = z.strictObject({
+  kind: z.literal("clarify-mcq"),
+  prompt: z.string().trim().min(1).max(1400),
+  choices: z.array(z.string().trim().min(1).max(400)).length(3),
+  answer: z.number().int().min(0).max(2),
+  why: z.string().trim().min(1).max(900),
+});
+const task = z.discriminatedUnion("kind", [spokenTask, writtenTask, mcqTask]);
+
+// Input spec (sha256 is derived, never client-supplied). Provenance must be
+// original/synthetic — no scraped corporate material enters the public repo.
+export const scenarioSpec = z.strictObject({
+  id: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  version: z.string().trim().min(1).max(40),
+  surface: z.enum(SURFACES),
+  roleLens: z.enum(ROLE_LENSES),
+  situation: z.strictObject({
+    zh: z.string().trim().min(1).max(2000),
+    en: z.string().trim().min(1).max(2000),
+  }),
+  phraseBank: z.array(phrase).min(1).max(12),
+  collocations: z.array(phrase).max(12),
+  registerLadders: z.array(ladder).max(6),
+  tasks: z.array(task).min(1).max(6),
+  successCriteria: z.array(z.string().trim().min(1).max(300)).min(1).max(10),
+  rubricRef: z.string().trim().min(1).max(120),
+  provenance: z.enum(["original", "synthetic"]),
+});
+
+export type ScenarioInput = z.infer<typeof scenarioSpec>;
+
+/** Canonical JSON with recursively sorted object keys — stable content addressing. */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return "{" + keys.map(k => JSON.stringify(k) + ":" + canonicalJson(obj[k])).join(",") + "}";
+}
+
+/** Content-addressed SHA over the scenario content (excluding the sha256 field). */
+export async function scenarioSha(input: ScenarioInput | WorkplaceScenario): Promise<string> {
+  const { sha256: _omit, ...content } = input as WorkplaceScenario;
+  void _omit;
+  return hash(new TextEncoder().encode(canonicalJson(content)));
+}
+
+/** Validate raw input and attach the derived content SHA. Throws on invalid shape. */
+export async function parseScenario(raw: unknown): Promise<WorkplaceScenario> {
+  const input = scenarioSpec.parse(raw);
+  const sha256 = await scenarioSha(input);
+  const tasks = input.tasks.map(t =>
+    t.kind === "written-artifact"
+      ? { ...t, wordRange: t.wordRange as [number, number] }
+      : t.kind === "clarify-mcq"
+        ? { ...t, choices: t.choices as [string, string, string] }
+        : t,
+  );
+  return {
+    ...input,
+    phraseBank: input.phraseBank as [string, string][],
+    collocations: input.collocations as [string, string][],
+    tasks,
+    sha256,
+  };
+}
+
+export function isSurface(value: string): value is Surface {
+  return (SURFACES as readonly string[]).includes(value);
+}
+export function isRoleLens(value: string): value is RoleLens {
+  return (ROLE_LENSES as readonly string[]).includes(value);
+}

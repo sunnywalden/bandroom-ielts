@@ -24,7 +24,7 @@ import urllib.request
 from typing import Any, Callable, Mapping
 
 from ..audio import MAX_DURATION_SECONDS, MAX_ENCODED_BYTES, PreparedAudio
-from ..content_rules import system_prompt, user_message
+from ..content_rules import system_prompt, system_prompt_for, user_message
 from .base import Feedback, ModelError, parse_feedback_json
 
 DASHSCOPE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -289,7 +289,8 @@ class QwenAdapter:
     # -- CoachModel -------------------------------------------------------
     def complete_text(self, snapshot: Mapping[str, Any]) -> Feedback:
         messages = [
-            {"role": "system", "content": system_prompt("text")},
+            # V2: track-aware rubric (IELTS unchanged; workplace gets its own).
+            {"role": "system", "content": system_prompt_for(snapshot, "text")},
             {"role": "user", "content": user_message(snapshot, track="text")},
         ]
         raw = self._post(self.text_model, messages, self.text_timeout)
