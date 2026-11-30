@@ -71,6 +71,9 @@ export default function Workplace() {
   // Conversation simulation: cursor over script turns + per-turn feedback.
   const [convCursor, setConvCursor] = useState(0);
   const [convFeedback, setConvFeedback] = useState<{ turnIndex: number; feedback: string; evidence: string }[]>([]);
+  // True from submit click until the scripted turn is reviewed and advances —
+  // keeps the button locked and shows status across the whole async cycle.
+  const [pending, setPending] = useState(false);
   // TTS playback of scripted meeting turns (object URLs cached per turn).
   const ttsUrls = useRef<Map<string, string>>(new Map());
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -110,7 +113,7 @@ export default function Workplace() {
   }, []);
 
   const resetVoice = useCallback(() => {
-    setTake(null); setRecordingId(''); setUploadError(''); setUploading(false);
+    setTake(null); setRecordingId(''); setUploadError(''); setUploading(false); setPending(false);
   }, []);
 
   const uploadTake = useCallback((blob: Blob) => {
@@ -160,9 +163,12 @@ export default function Workplace() {
             : t?.kind === 'meeting' ? t.turns.findIndex((x, i) => i > turnIdx && x.kind === 'act') : -1;
           if (next >= 0) { setConvCursor(next); setTaskState(''); setAttemptId(''); }
           else setView('feedback');
+          setPending(false);
           return;
         }
-        if (res.data.state === 'needs_attention' || res.data.state === 'failed') return;
+        if (res.data.state === 'needs_attention' || res.data.state === 'failed') {
+          setPending(false); setError('本回合评审未能完成，可重新录制提交。'); return;
+        }
       }
       pollRef.current = setTimeout(tick, 2500);
     };
@@ -170,11 +176,12 @@ export default function Workplace() {
   }, [selected, taskIndex, resetVoice]);
 
   const submit = useCallback(async () => {
-    if (!selected) return;
+    if (!selected || pending) return;
     const t = selected.tasks[taskIndex];
     const isScripted = t?.kind === 'conversation' || t?.kind === 'meeting';
     const isSpoken = t?.kind === 'spoken-turn' || isScripted;
     if (isSpoken && !recordingId) return;
+    if (isScripted) setPending(true);
     setBusy(true); setError('');
     const submissionKey = crypto.randomUUID();
     const body = {
@@ -195,9 +202,9 @@ export default function Workplace() {
       revision.current = res.data.revision;
       setAttemptId(res.data.attemptId); setTaskState('queued'); setFeedback([]);
       if (isScripted) pollConv(res.data.attemptId, convCursor);
-      else { setView('feedback'); poll(res.data.attemptId); }
-    } else setError(res.data?.error ?? 'submit_failed');
-  }, [selected, taskIndex, response, recordingId, convCursor, account, poll, pollConv]);
+      else { setPending(false); setView('feedback'); poll(res.data.attemptId); }
+    } else { setPending(false); setError(res.data?.error ?? 'submit_failed'); }
+  }, [selected, taskIndex, response, recordingId, convCursor, account, poll, pollConv, pending]);
 
   const startTask = (i: number) => {
     const t = selected?.tasks[i];
@@ -362,7 +369,7 @@ export default function Workplace() {
                 : scripted ? `你的回合 · 限时 ${limit} 秒` : `口语回合 · 限时 ${limit} 秒`}</p>
               <div className="template"><b>任务：</b>{brief}{learner && <> · 焦点：{learner.focus.join(' / ')}</>}
                 {task.kind === 'meeting' && learner?.kind === 'act' && learner.to && <> · 对象：{learner.to === 'learner' ? '你' : roleLabel(learner.to)}</>}</div>
-              <SessionRecorder limit={limit} clip={take} disabled={busy || uploading}
+              <SessionRecorder limit={limit} clip={take} disabled={busy || uploading || pending}
                 heading="录下你的回合" stopRequestRef={stopRequestRef}
                 onClip={blob => { setTake(blob); uploadTake(blob); }}
                 onActive={setMicMode}
@@ -370,15 +377,15 @@ export default function Workplace() {
               {uploading && <p className="note">录音上传中…</p>}
               {uploadError && <p className="note">上传失败：{uploadError}
                 <button className="btn ghost" onClick={() => take && uploadTake(take)}>重试上传</button></p>}
-              {recordingId && !uploading && <p className="note">录音已就绪 ✓（{recordingId.slice(0, 8)}…）</p>}
-              {scripted && taskState === 'queued' && <p className="note">教练正在评审本回合…</p>}
+              {recordingId && !uploading && !pending && <p className="note">录音已就绪 ✓（{recordingId.slice(0, 8)}…）</p>}
+              {scripted && pending && <p className="note" role="status">{busy ? '正在提交录音…' : `🎧 教练正在评审本回合（${taskState || 'queued'}）· 完成后自动进入下一回合，请稍候`}</p>}
             </>;
           })()}
           {error && <p className="note">错误：{error}</p>}
           <div className="btnrow">
             <button className="btn"
-              disabled={busy || uploading || micMode === 'recording' || (task.kind !== 'written-artifact' ? !recordingId : !response.trim())}
-              onClick={submit}>{busy ? '提交中…' : task.kind === 'written-artifact' ? '提交并获取反馈 →' : '提交录音并获取反馈 →'}</button>
+              disabled={busy || pending || uploading || micMode === 'recording' || (task.kind !== 'written-artifact' ? !recordingId : !response.trim())}
+              onClick={submit}>{pending ? '评审中…' : busy ? '提交中…' : task.kind === 'written-artifact' ? '提交并获取反馈 →' : '提交录音并获取反馈 →'}</button>
             <button className="btn ghost" onClick={() => setView('scenario')}>返回场景</button>
           </div>
         </div>
