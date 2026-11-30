@@ -12,8 +12,8 @@ import './workplace.css';
 
 const TIERS: { label: string; cls: string; surfaces: string[] }[] = [
   { label: '每日高频', cls: 'daily', surfaces: ['standup', 'code-review', 'debug-help', 'async-message'] },
-  { label: '高频', cls: 'freq', surfaces: ['requirement-clarify', 'triage', 'kickoff', 'test-case-review', 'weekly-sync'] },
-  { label: '次要 · 低频', cls: 'low', surfaces: ['demo', 'interview', 'postmortem', 'design-critique', 'retro'] },
+  { label: '高频', cls: 'freq', surfaces: ['requirement-clarify', 'triage', 'kickoff', 'test-case-review', 'weekly-sync', 'design-critique'] },
+  { label: '次要 · 低频', cls: 'low', surfaces: ['demo', 'interview', 'postmortem', 'retro'] },
 ];
 const SURFACE_ZH: Record<string, string> = {
   standup: '每日站会', 'code-review': 'Code Review 评论', 'debug-help': '求助 Debugging',

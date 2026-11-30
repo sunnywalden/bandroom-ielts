@@ -1,0 +1,55 @@
+// V2 dev-cycle reviews — backend lens × design critique (API design review).
+// Original: concrete gaps in an API design (scale, error taxonomy, contract
+// drift) with downstream impact and an alternative for each, before freeze.
+import type { ScenarioInput } from "../scenario";
+
+export const designCritiqueBackend: ScenarioInput = {
+  id: "design-critique-backend",
+  version: "v1",
+  surface: "design-critique",
+  roleLens: "backend",
+  situation: {
+    zh: "你是后端工程师，在 API 设计评审上看一份新的「报表导出」接口设计。问题要讲具体：列表接口没有分页与行数上限（十万行会拖垮服务）、错误码没区分「无权限」与「不存在」（前端无法分别处理）、字段命名与现有契约不一致（createdAt vs created_at）。每条给替代方案并说明对下游的影响，区分冻结前必须定与可后续商量的，而不是只说「这样设计不行」。",
+    en: "API design review — the export endpoint has no pagination or row cap, error codes don't distinguish forbidden from not-found, and field naming drifts from the existing contract. Each has a concrete alternative; let's resolve them before the contract freezes.",
+  },
+  phraseBank: [
+    ["The design doesn't define … for …", "这份设计没有定义…在…的情况"],
+    ["At … (scale), this would …", "在…（量级）下，这会…"],
+    ["This drifts from …; consumers would …", "这与…不一致；下游会…"],
+    ["Could we … instead, so that …?", "我们能否改用…，以便…？"],
+  ],
+  collocations: [
+    ["row cap", "行数上限"],
+    ["error taxonomy", "错误分类"],
+    ["contract drift", "契约漂移"],
+  ],
+  registerLadders: [
+    {
+      direct: "This API design is wrong. No pagination, inconsistent names.",
+      softened: "A few gaps need decisions: pagination, error codes, and naming consistency.",
+      diplomatic: "The shape works for the happy path. Three things I'd resolve before freeze: a row cap plus cursor pagination so 100k rows can't take the service down; distinct 403/404 codes so frontend can branch; and created_at to match the existing contract — otherwise every consumer writes a special case.",
+    },
+  ],
+  tasks: [
+    {
+      kind: "spoken-turn",
+      brief: "In ~45 seconds in the API design review: raise two concrete gaps with scale or downstream impact, an alternative for each, and which must be settled before freeze.",
+      timeLimitSec: 45,
+    },
+    {
+      kind: "written-artifact",
+      genre: "review-comment",
+      brief: "Write your API design-review comment: what works, two concrete gaps (scale / error taxonomy / naming) with downstream impact, and the alternative you propose for each.",
+      wordRange: [70, 120],
+      structureHints: ["What works", "Gap 1 + impact", "Gap 2 + impact", "Alternatives"],
+    },
+  ],
+  successCriteria: [
+    "问题带量级或下游影响，不笼统",
+    "每条附可落地的替代方案",
+    "区分冻结前必须定与可后续商量",
+    "对事不对人，先肯定可行部分",
+  ],
+  rubricRef: "workplace-design-critique-v1",
+  provenance: "original",
+};
