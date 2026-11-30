@@ -96,8 +96,12 @@ import { postmortemFullstack } from "./postmortem-fullstack";
 import { postmortemFrontend } from "./postmortem-frontend";
 import { postmortemQa } from "./postmortem-qa";
 import { postmortemProjectManager } from "./postmortem-project-manager";
+import { meetingScripts } from "./meetings";
 
-export const workplaceContent: ScenarioInput[] = [
+// Base packs as authored. The meeting-parity layer (meetings.ts) composes a
+// realistic meeting simulation onto each meeting-type pack (base v1 → v2);
+// the three flagship packs already embed their meetings at v3.
+const basePacks: ScenarioInput[] = [
   standupFullstack,
   triageQa,
   requirementClarifyFullstack,
@@ -179,6 +183,11 @@ export const workplaceContent: ScenarioInput[] = [
   postmortemQa,
   postmortemProjectManager,
 ];
+
+export const workplaceContent: ScenarioInput[] = basePacks.map(p => {
+  const m = meetingScripts[p.id];
+  return m ? { ...p, version: m.version, tasks: [...p.tasks, m.task] } : p;
+});
 export {
   standupFullstack,
   triageQa,
