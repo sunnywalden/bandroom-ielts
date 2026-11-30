@@ -172,6 +172,13 @@ async function snapshotFor(db: ReviewTaskDb, userId: string, task: ReviewTask) {
   return JSON.parse(row.snapshot) as Record<string, unknown>;
 }
 
+// Recordings live under a track-specific R2 prefix: IELTS speaking tasks under
+// speaking/, workplace tasks under workplace/ (the workplace upload route writes
+// there). Derive it from the task's contextKind so reviews read the right object.
+function recordingPrefix(task: { contextKind?: string }): string {
+  return task.contextKind === "workplace" ? "workplace" : "speaking";
+}
+
 function toolError(error: unknown) {
   if (error instanceof ReviewTaskError) {
     const payload = ["recording_read_failed", "recording_range_truncated", "transfer_storage_unavailable"].includes(error.code)
@@ -463,7 +470,7 @@ export async function callReviewTool(
             throw new ReviewTaskError("analysis_not_released", "The grounded-prosody analysis version has not passed the contract gate.");
           const bucket = env.BUCKET;
           if (!bucket) throw new ReviewTaskError("recordings_unavailable", "Private recording storage is unavailable.");
-          const metadata = await bucket.head(`speaking/${encodeURIComponent(scope.user)}/${task.recordingId}`);
+          const metadata = await bucket.head(`${recordingPrefix(task)}/${encodeURIComponent(scope.user)}/${task.recordingId}`);
           const digest = metadata?.customMetadata?.digest;
           if (!metadata || !digest) throw new ReviewTaskError("recording_digest_unavailable", "The original recording digest is unavailable.");
           if (digest !== input.recordingSha256)
@@ -520,7 +527,7 @@ export async function callReviewTool(
             throw new ReviewTaskError("analysis_not_released", "That analysis version has not passed the release gate.");
           const bucket = env.BUCKET;
           if (!bucket) throw new ReviewTaskError("recordings_unavailable", "Private recording storage is unavailable.");
-          const metadata = await bucket.head(`speaking/${encodeURIComponent(scope.user)}/${task.recordingId}`);
+          const metadata = await bucket.head(`${recordingPrefix(task)}/${encodeURIComponent(scope.user)}/${task.recordingId}`);
           const digest = metadata?.customMetadata?.digest;
           if (!metadata || !digest) throw new ReviewTaskError("recording_digest_unavailable", "The original recording digest is unavailable.");
           if (digest !== input.recordingSha256)
@@ -594,7 +601,7 @@ export async function callReviewTool(
           throw new ReviewTaskError("stale_lease", "The task lease is no longer current.");
         const bucket = env.BUCKET;
         if (!bucket) throw new ReviewTaskError("recordings_unavailable", "Private recording storage is unavailable.");
-        const key = `speaking/${encodeURIComponent(scope.user)}/${task.recordingId}`;
+        const key = `${recordingPrefix(task)}/${encodeURIComponent(scope.user)}/${task.recordingId}`;
         const read = async () => {
           const metadata = await bucket.head(key);
           if (!metadata) throw new ReviewTaskError("recording_missing", "The original recording is unavailable.");
