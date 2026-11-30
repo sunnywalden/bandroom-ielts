@@ -107,6 +107,7 @@ test("provenance must be original or synthetic (no scraped material)", async () 
 
 test("surface and role-lens guards", () => {
   assert.equal(isSurface("standup"), true);
+  assert.equal(isSurface("kickoff"), true); // lifecycle event (owner decision 2026-11-30)
   assert.equal(isSurface("interview"), true); // valid but deferred
   assert.equal(isSurface("nope"), false);
   assert.equal(isRoleLens("fullstack"), true);
