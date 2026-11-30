@@ -121,6 +121,21 @@ requirement-clarify / design-critique / test-case-review / code-review 都是「
   完整门禁 test:review EXIT=0；真实模型 trial（prod config + Qwen + Stage A/B）
   反馈逐条覆盖 successCriteria、无 band、无虚构同事反应。
 
+### 阶段四 · 架构与角色旅程（已交付）
+- 会议脚本统一：三个旗舰（standup-frontend / kickoff-backend /
+  design-critique-backend）内嵌会议迁移至 meetings.ts 组合层；包文件只留
+  基础任务（base v1）。meetings.ts 成为全部 73 场会议的唯一来源。
+- 单一版本策略：含会议的包，发布版本由 meetings.ts 拥有；纯异步包
+  （async-message）版本留在包文件。迁移前后 80 包 (version, sha256) 逐一相等
+  ——已发布行不可变，无需重新发布（生产目录零变化）。
+- 角色旅程审计：docs/v2/ROLE-JOURNEY-AUDIT.md。7 角色均贯穿其参与的全部
+  生命周期阶段且跨三档难度；缺项均为参与矩阵的有意边界（PM-project 无
+  代码/设计/用例线、PM-product 无 incident 线、QA 不 demo）。
+- 回归保护：新增架构测试（73 会议全在组合层、无内嵌、版本归口）+
+  角色旅程测试（按参与矩阵推导应覆盖阶段，断言实际 ⊇ 应覆盖）+
+  边界测试（有意排除不被静默填补）。
+- 验收：workplace 套件绿；完整门禁 test:review EXIT=0；SHA 稳定性 80/80。
+
 ## 4. 不变的产品红线
 
 - 模拟发言显式标注「模拟·剧本」，TTS 合成音色非真人。
