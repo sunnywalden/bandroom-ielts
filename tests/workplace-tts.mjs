@@ -78,16 +78,21 @@ const scenario = await parseScenario({
 await publishScenario("u1", scenario);
 
 // Mock DashScope + audio CDN transport.
-let ttsCalls = 0, lastSynthBody = null;
+let ttsCalls = 0, lastSynthBody = null, lastAudioUrl = null;
 const origFetch = globalThis.fetch;
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
   if (u.includes("dashscope.aliyuncs.com")) {
     ttsCalls++; lastSynthBody = JSON.parse(opts.body);
     if (lastSynthBody.input.voice === "BadVoice") return new Response(JSON.stringify({ code: "InvalidParameter" }), { status: 400 });
-    return new Response(JSON.stringify({ output: { audio: { url: "https://audio.example/x.mp3" } } }), { status: 200 });
+    // DashScope returns a plain-HTTP OSS URL (the production bug source).
+    return new Response(JSON.stringify({ output: { audio: { url: "http://audio.example/x.wav" } } }), { status: 200 });
   }
-  if (u.includes("audio.example")) return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 });
+  if (u.includes("audio.example")) {
+    lastAudioUrl = u;
+    if (u.startsWith("http://")) return new Response("plain http blocked", { status: 403 }); // Workers cannot fetch plain HTTP
+    return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { "Content-Type": "audio/x-wav" } });
+  }
   return origFetch(url, opts);
 };
 
@@ -102,12 +107,16 @@ function ttsReq(body) {
 test("synthesizes the published say turn and caches by content SHA", async () => {
   const res = await ttsReq({ turnIndex: 0 });
   assert.equal(res.status, 200);
-  assert.equal(res.headers.get("Content-Type"), "audio/mpeg");
+  assert.equal(res.headers.get("Content-Type"), "audio/x-wav"); // real upstream type preserved
   assert.equal((await res.arrayBuffer()).byteLength, 4);
   assert.equal(ttsCalls, 1);
   assert.equal(lastSynthBody.input.text, "Quick standup."); // server text, not client
   assert.equal(lastSynthBody.input.voice, "Ethan");
   assert.ok([...media.keys()].some(k => k.startsWith("workplace-tts/")));
+});
+
+test("upgrades the plain-HTTP OSS audio URL to HTTPS (Workers subrequest fix)", async () => {
+  assert.equal(lastAudioUrl, "https://audio.example/x.wav"); // http:// was upgraded
 });
 
 test("cache hit avoids a second synthesis call", async () => {
