@@ -75,6 +75,22 @@ requirement-clarify / design-critique / test-case-review / code-review 都是「
 立即执行**阶段一**（内容真实性，用户最直接痛点）：全量发言自然化重写。
 阶段二–四作为后续 PR 路线图，逐阶段交付（每阶段独立可验收）。
 
+## 3.1 执行记录
+
+### 阶段二 · 学习路径与模式整合（已交付）
+- 场景地图顶部新增口语阶梯条：① 学短语 → ② 独白排练 → ③ 会议实战；
+  卡片徽章由平铺模式（🎙/🎭/🏛/✍️）改为阶梯阶段徽章（① 学 / ② 练 / ③ 用）。
+- 场景详情页按「学→练→用」三段式组织：
+  ① 学：短语库 + 常用搭配（新增展示）+ Register 阶梯 + 理解自测（clarify-mcq）；
+  ② 练：独白排练（spoken-turn）+ 问答强化（conversation，显式标注「会议子模式」）；
+  ③ 用：会议模拟（meeting）+ 异步写作（written-artifact）。
+- conversation 不再作为独立并列按钮：地图无 🎭 独立徽章，详情页与练习页
+  均标注为会议模拟的问答强化子模式。数据契约与已发布内容不变（零回归）。
+- 补齐 clarify-mcq 的 UI 通路（此前 41 包含 MCQ 任务但无入口）：学阶段
+  「理解自测」→ 三选一 → 提交零基选项索引 → 教练对照 correctChoice 讲解。
+- 验收：tests/workplace-ui.mjs（jsdom 挂载真实页面）5 绿；workplace 套件 87 绿；
+  完整门禁 test:review EXIT=0。
+
 ## 4. 不变的产品红线
 
 - 模拟发言显式标注「模拟·剧本」，TTS 合成音色非真人。
