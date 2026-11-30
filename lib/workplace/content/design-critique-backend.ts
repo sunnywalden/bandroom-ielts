@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const designCritiqueBackend: ScenarioInput = {
   id: "design-critique-backend",
-  version: "v1",
+  version: "v2",
   surface: "design-critique",
   roleLens: "backend",
   situation: {
@@ -42,6 +42,40 @@ export const designCritiqueBackend: ScenarioInput = {
       brief: "Write your API design-review comment: what works, two concrete gaps (scale / error taxonomy / naming) with downstream impact, and the alternative you propose for each.",
       wordRange: [70, 120],
       structureHints: ["What works", "Gap 1 + impact", "Gap 2 + impact", "Alternatives"],
+    },
+    {
+      kind: "conversation",
+      title: "API 评审答辩：错误码与行数上限",
+      roles: [
+        { key: "frontend", label: "前端工程师" },
+        { key: "pm-product", label: "产品经理" },
+      ],
+      turns: [
+        {
+          kind: "counterpart", role: "frontend",
+          en: "Your error codes don't distinguish forbidden from not-found — my UI can't branch. Can we fix that before freeze?",
+          zh: "错误码不区分无权限和不存在，我的 UI 没法分支。冻结前能改吗？",
+          intent: "错误分类质询，要求冻结前解决",
+        },
+        {
+          kind: "learner",
+          brief: "Acknowledge the gap, propose distinct 403/404, and commit to it before freeze.",
+          timeLimitSec: 45,
+          focus: ["承认缺口", "403/404 替代", "冻结前承诺"],
+        },
+        {
+          kind: "counterpart", role: "pm-product",
+          en: "A row cap changes the export story I told customers. How do we message this without losing trust?",
+          zh: "行数上限改变了我对客户讲的导出故事。怎么说不丢信任？",
+          intent: "客户影响质询，求对客口径",
+        },
+        {
+          kind: "learner",
+          brief: "Frame the cap as protection, propose the async-job path for large exports, and align the customer message.",
+          timeLimitSec: 45,
+          focus: ["上限即保护", "异步导出路径", "对客口径一致"],
+        },
+      ],
     },
   ],
   successCriteria: [
