@@ -23,9 +23,33 @@ registerHooks({
 const { workplaceContent } = await import("../lib/workplace/content/index.ts");
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
 
-test("registry ships the M1+M2 first slices (standup + triage)", () => {
+test("registry ships the M1+M2 lifecycle matrix (15 packs)", () => {
   const ids = workplaceContent.map(s => s.id).sort();
-  assert.deepEqual(ids, ["standup-fullstack", "triage-qa"]);
+  assert.deepEqual(ids, [
+    "async-message-devops", "async-message-project-manager",
+    "code-review-backend", "code-review-frontend",
+    "debug-help-backend", "demo-product-manager", "design-critique-frontend",
+    "postmortem-backend", "postmortem-devops",
+    "requirement-clarify-fullstack", "requirement-clarify-product-manager", "requirement-clarify-qa",
+    "standup-fullstack", "standup-project-manager", "triage-qa",
+  ]);
+});
+
+test("seven switchable roles each carry at least two packs", () => {
+  const roles = ["frontend", "backend", "fullstack", "qa", "devops", "project-manager", "product-manager"];
+  for (const role of roles) {
+    const count = workplaceContent.filter(s => s.roleLens === role).length;
+    assert.ok(count >= 2, `${role} has ${count} packs`);
+  }
+});
+
+test("content covers the product-development lifecycle surfaces", () => {
+  const lifecycle = [
+    "requirement-clarify", "design-critique", "standup", "code-review",
+    "debug-help", "triage", "async-message", "demo", "postmortem",
+  ];
+  const surfaces = new Set(workplaceContent.map(s => s.surface));
+  for (const surface of lifecycle) assert.ok(surfaces.has(surface), surface);
 });
 
 test("every authored scenario passes the contract and is content-addressed", async () => {
