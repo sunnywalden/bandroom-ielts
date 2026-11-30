@@ -91,10 +91,24 @@ globalThis.fetch = async (url, opts = {}) => {
   if (u.includes("audio.example")) {
     lastAudioUrl = u;
     if (u.startsWith("http://")) return new Response("plain http blocked", { status: 403 }); // Workers cannot fetch plain HTTP
-    return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { "Content-Type": "audio/x-wav" } });
+    return new Response(corruptWav(), { status: 200, headers: { "Content-Type": "audio/x-wav" } });
   }
   return origFetch(url, opts);
 };
+
+// qwen3-tts streaming WAV: valid fmt + PCM, but bogus RIFF/data size fields.
+function corruptWav() {
+  const pcm = 100;
+  const b = new Uint8Array(44 + pcm);
+  const dv = new DataView(b.buffer);
+  const tag = (o, s) => { for (let i = 0; i < 4; i++) b[o + i] = s.charCodeAt(i); };
+  tag(0, "RIFF"); dv.setUint32(4, 0x7fffffbf, true); tag(8, "WAVE");
+  tag(12, "fmt "); dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 24000, true);
+  dv.setUint32(28, 48000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  tag(36, "data"); dv.setUint32(40, 0x7fffff9b, true);
+  return b;
+}
 
 const url = "https://study.example";
 function ttsReq(body) {
@@ -108,7 +122,11 @@ test("synthesizes the published say turn and caches by content SHA", async () =>
   const res = await ttsReq({ turnIndex: 0 });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Content-Type"), "audio/x-wav"); // real upstream type preserved
-  assert.equal((await res.arrayBuffer()).byteLength, 4);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  assert.equal(buf.byteLength, 144);
+  const dv = new DataView(buf.buffer);
+  assert.equal(dv.getUint32(4, true), 136); // RIFF size repaired to total-8
+  assert.equal(dv.getUint32(40, true), 100); // data size repaired to actual PCM
   assert.equal(ttsCalls, 1);
   assert.equal(lastSynthBody.input.text, "Quick standup."); // server text, not client
   assert.equal(lastSynthBody.input.voice, "Ryan");
