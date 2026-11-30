@@ -21,6 +21,10 @@ registerHooks({
 });
 
 const { workplaceContent } = await import("../lib/workplace/content/index.ts");
+const { meetingScripts } = await import("../lib/workplace/content/meetings.ts");
+const { standupFrontend } = await import("../lib/workplace/content/standup-frontend.ts");
+const { kickoffBackend } = await import("../lib/workplace/content/kickoff-backend.ts");
+const { designCritiqueBackend } = await import("../lib/workplace/content/design-critique-backend.ts");
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
 
 test("registry ships the full role matrix (80 packs, unique, id = surface-role)", () => {
@@ -210,4 +214,58 @@ test("meeting parity: every meeting-type surface ships a meeting for each role",
     if (soloAsync.has(s.surface)) assert.ok(!has, `${s.id} should stay solo`);
     else assert.ok(has, `${s.id} missing meeting simulation`);
   }
+});
+
+// Review phase 4 (P2-B): single architecture — every meeting lives in the
+// composition layer; no pack file embeds one. Single version strategy: the
+// meeting layer owns the published version of every meeting-bearing pack.
+test("all 73 meetings live in the composition layer, none embedded", () => {
+  assert.equal(Object.keys(meetingScripts).length, 73);
+  for (const base of [standupFrontend, kickoffBackend, designCritiqueBackend]) {
+    assert.ok(!base.tasks.some(t => t.kind === "meeting"), `${base.id} still embeds a meeting`);
+    assert.equal(base.version, "v1", `${base.id} base version`);
+    const composed = workplaceContent.find(s => s.id === base.id);
+    assert.ok(composed.tasks.some(t => t.kind === "meeting"), `${base.id} composed meeting`);
+    assert.equal(composed.version, meetingScripts[base.id].version, base.id);
+  }
+  const meetingPacks = workplaceContent.filter(s => s.tasks.some(t => t.kind === "meeting"));
+  assert.equal(meetingPacks.length, 73);
+  for (const s of meetingPacks) {
+    assert.ok(meetingScripts[s.id], `${s.id} missing from meeting layer`);
+    assert.equal(s.version, meetingScripts[s.id].version, `${s.id} version not owned by meeting layer`);
+  }
+});
+
+// Review phase 4 (P2-A): role journeys. Each role covers every lifecycle phase
+// its participation matrix grants it; exclusions are the owner's role boundaries.
+const PHASES = {
+  requirement: ["kickoff", "requirement-clarify"],
+  design: ["design-critique"],
+  build: ["standup", "code-review", "debug-help", "async-message"],
+  test: ["test-case-review", "triage"],
+  release: ["weekly-sync", "demo", "postmortem"],
+  retro: ["retro"],
+};
+test("every role journey covers its participated lifecycle phases", () => {
+  const roles = ["frontend", "backend", "fullstack", "qa", "devops", "project-manager", "product-manager"];
+  for (const role of roles) {
+    const surfaces = new Set(workplaceContent.filter(s => s.roleLens === role).map(s => s.surface));
+    for (const [phase, phaseSurfaces] of Object.entries(PHASES)) {
+      const granted = phaseSurfaces.filter(sf => PARTICIPATION[sf].includes(role));
+      const covered = granted.filter(sf => surfaces.has(sf));
+      assert.deepEqual(covered, granted, `${role} ${phase}: journey gap`);
+    }
+  }
+});
+
+test("participation boundaries are the documented role exclusions", () => {
+  // PM-project has no code/design/test-content lane; PM-product no incident lane;
+  // QA does not demo. These are owner decisions, not gaps (ROLE-JOURNEY-AUDIT.md).
+  const has = (role, surface) => workplaceContent.some(s => s.roleLens === role && s.surface === surface);
+  for (const sf of ["design-critique", "code-review", "test-case-review", "debug-help", "demo"])
+    assert.ok(!has("project-manager", sf), `project-manager unexpectedly in ${sf}`);
+  assert.ok(!has("product-manager", "postmortem"));
+  assert.ok(!has("qa", "demo"));
+  assert.ok(has("project-manager", "postmortem"), "PM-project incident coordination");
+  assert.ok(has("product-manager", "triage"), "PM-product bug prioritisation");
 });
