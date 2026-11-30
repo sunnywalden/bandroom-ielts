@@ -22,6 +22,31 @@ const TTS_LANGUAGE = "English"; // meeting speech is English; force English pron
 type TtsEnv = { BUCKET?: R2Bucket; DASHSCOPE_API_KEY?: string; DB?: unknown; BANDROOM_QUOTA_GATE?: string };
 
 function ttsKey(sha: string) { return `workplace-tts/${sha}`; }
+
+// qwen3-tts returns a streaming WAV with bogus RIFF/data size fields (~2GB),
+// which ffmpeg/Whisper tolerate (read to EOF) but browser Audio elements trust,
+// producing garbled playback. Repair the size fields to the actual byte length.
+function repairWav(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  if (bytes.length < 44) return bytes;
+  const riff = bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
+  const wave = bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
+  if (!riff || !wave) return bytes;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  dv.setUint32(4, bytes.length - 8, true); // RIFF chunk size = total - 8
+  let off = 12;
+  while (off + 8 <= bytes.length) {
+    const id = String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
+    const size = dv.getUint32(off + 4, true);
+    if (id === "data") {
+      const actual = bytes.length - off - 8;
+      if (size > actual) dv.setUint32(off + 4, actual, true);
+      break;
+    }
+    if (size > bytes.length - off - 8) break; // bogus non-data size; stop walking
+    off += 8 + size + (size & 1);
+  }
+  return bytes;
+}
 async function sha256Hex(text: string) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), x => x.toString(16).padStart(2, "0")).join("");
 }
@@ -69,7 +94,7 @@ export async function POST(request: Request) {
   if (turn?.kind !== "say") return json({ error: "turn_not_say" }, 422);
 
   const voice = task.roles.find(r => r.key === turn.role)?.voice || DEFAULT_VOICE;
-  const sha = await sha256Hex(`${TTS_MODEL}|${voice}|${TTS_LANGUAGE}|${turn.en}`);
+  const sha = await sha256Hex(`${TTS_MODEL}|${voice}|${TTS_LANGUAGE}|wav2|${turn.en}`);
   const key = ttsKey(sha);
   const cached = await e.BUCKET.get(key);
   if (cached) return new Response(cached.body, { headers: { "Content-Type": cached.httpMetadata?.contentType ?? "audio/wav", "Cache-Control": "private, max-age=86400" } });
@@ -87,7 +112,7 @@ export async function POST(request: Request) {
     const audioUrl = url.replace(/^http:\/\//i, "https://");
     const audioRes = await fetch(audioUrl, { signal: AbortSignal.timeout(30_000) });
     if (!audioRes.ok) return json({ error: "tts_unavailable" }, 503);
-    const bytes = new Uint8Array(await audioRes.arrayBuffer());
+    const bytes = repairWav(new Uint8Array(await audioRes.arrayBuffer()));
     if (bytes.byteLength === 0) return json({ error: "tts_unavailable" }, 503);
     const contentType = audioRes.headers.get("Content-Type") ?? "audio/wav";
     await e.BUCKET.put(key, bytes, { httpMetadata: { contentType }, customMetadata: { purpose: "workplace-tts", model: TTS_MODEL, voice, sha } });
