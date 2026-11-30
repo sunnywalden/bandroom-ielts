@@ -44,6 +44,26 @@ const ROLE_SWITCH: { key: string; label: string }[] = [
 type Feedback = { id: string; feedback: string; evidence: string; createdAt: string };
 type View = 'map' | 'scenario' | 'practice' | 'feedback';
 
+// Spoken learning ladder (design review P0-B, 2026-11-30): 学短语 → 独白排练 →
+// 会议实战. Tasks are organised by ladder stage instead of parallel mode buttons;
+// conversation is repositioned as the meeting's Q&A drill sub-mode (问答强化),
+// and written-artifact is the async output lane of the 用 stage.
+type Stage = 'learn' | 'rehearse' | 'use';
+const STAGES: { key: Stage; no: string; title: string; desc: string }[] = [
+  { key: 'learn', no: '①', title: '学 · 短语与语气', desc: '先把目标短语和语气三档读熟，再做理解自测。' },
+  { key: 'rehearse', no: '②', title: '练 · 独白排练 → 问答强化', desc: '独自把这句话练顺，再用会议问答预演顶住追问。' },
+  { key: 'use', no: '③', title: '用 · 会议模拟与异步输出', desc: '在完整会议流程里用上练过的句子；写作是同一能力的异步输出。' },
+];
+function taskStage(t: WorkplaceTask): Stage {
+  if (t.kind === 'clarify-mcq') return 'learn';
+  if (t.kind === 'spoken-turn' || t.kind === 'conversation') return 'rehearse';
+  return 'use';
+}
+function packStages(s: WorkplaceScenario): Stage[] {
+  const has = new Set(s.tasks.map(taskStage));
+  return STAGES.filter(st => st.key === 'learn' || has.has(st.key)).map(st => st.key);
+}
+
 export default function Workplace() {
   const [account, setAccount] = useState('');
   const revision = useRef(0);
@@ -242,6 +262,12 @@ export default function Workplace() {
       {view === 'map' && <>
         <h1>职场英语 · 日常沟通排练</h1>
         <p className="sub">面向技术团队 · 练「明天就要用的那句话」· 切换角色 · 按发生频率排序</p>
+        <div className="ladder" aria-label="口语学习阶梯">
+          <span className="lad-step">① 学短语</span><span className="lad-arrow">→</span>
+          <span className="lad-step">② 独白排练</span><span className="lad-arrow">→</span>
+          <span className="lad-step">③ 会议实战</span>
+          <span className="lad-note">问答强化是会议的问答子模式 · 写作是异步输出</span>
+        </div>
         <div className="roles" role="tablist" aria-label="角色切换">
           {ROLE_SWITCH.map(r => <button key={r.key} role="tab" aria-selected={role === r.key}
             className={`rchip${role === r.key ? ' on' : ''}`} onClick={() => setRole(r.key)}>{r.label}</button>)}
@@ -259,10 +285,11 @@ export default function Workplace() {
                 <span className="t">{SURFACE_ZH[s.surface] ?? s.surface}</span>
                 <span className="d">{ROLE_ZH[s.roleLens] ?? s.roleLens} · {s.tasks.length} 个任务</span>
                 <span className="modes">
-                  {s.tasks.some(t => t.kind === 'meeting') && <span className="mode-badge meet">🏛 会议模拟</span>}
-                  {s.tasks.some(t => t.kind === 'conversation') && <span className="mode-badge">🎭 对话</span>}
-                  {s.tasks.some(t => t.kind === 'spoken-turn') && <span className="mode-badge">🎙 口语</span>}
-                  {s.tasks.some(t => t.kind === 'written-artifact') && <span className="mode-badge">✍️ 写作</span>}
+                  {packStages(s).map(st => <span key={st} className={`mode-badge stage-${st}`}>
+                    {st === 'learn' ? '① 学短语' : st === 'rehearse'
+                      ? `② 练 · ${s.tasks.some(t => t.kind === 'conversation') ? '独白+问答' : '独白'}`
+                      : `③ 用 · ${[s.tasks.some(t => t.kind === 'meeting') && '会议', s.tasks.some(t => t.kind === 'written-artifact') && '写作'].filter(Boolean).join('+')}`}
+                  </span>)}
                 </span>
                 <span className="pill">{s.version}</span>
               </button>)}
@@ -279,42 +306,70 @@ export default function Workplace() {
           <div className="situation"><div>{selected.situation.zh}</div><div className="en">{selected.situation.en}</div></div>
         </div>
         <div className="panel">
-          <p className="label">目标短语库</p>
-          {selected.phraseBank.map(([en, zh], i) => <div className="phrase" key={i}><b>{en}</b><span>{zh}</span></div>)}
-        </div>
-        {selected.registerLadders.length > 0 && <div className="panel">
-          <p className="label">Register 阶梯 · 语气三档</p>
-          {selected.registerLadders.map((l, i) => <div key={i}>
-            <div className="rung"><span className="step d">direct</span><span className="txt">{l.direct}</span></div>
-            <div className="rung"><span className="step s">softened</span><span className="txt">{l.softened}</span></div>
-            <div className="rung"><span className="step p">diplomatic</span><span className="txt">{l.diplomatic}</span></div>
-          </div>)}
-        </div>}
-        <div className="panel">
           <p className="label">任务成功标准（非 band）</p>
           <ul className="criteria">{selected.successCriteria.map((c, i) => <li key={i}><span className="box">✓</span>{c}</li>)}</ul>
-          <div className="btnrow">
-            {selected.tasks.map((t, i) => t.kind === 'written-artifact'
-              ? <button key={i} className="btn" onClick={() => startTask(i)}>✍️ 写：{t.genre}</button>
-              : t.kind === 'spoken-turn'
-                ? <button key={i} className="btn" onClick={() => startTask(i)}>🎙 说 · 录音排练（{t.timeLimitSec}s）</button>
-                : t.kind === 'conversation'
-                  ? <button key={i} className="btn" onClick={() => startTask(i)}>🎭 对话模拟 · {t.title}</button>
-                  : t.kind === 'meeting'
-                    ? <button key={i} className="btn" onClick={() => startTask(i)}>🏛 会议模拟 · {t.title}</button>
-                    : null)}
-          </div>
         </div>
+        {STAGES.map(st => {
+          const entries = selected.tasks.map((t, i) => ({ t, i })).filter(x => taskStage(x.t) === st.key);
+          if (st.key !== 'learn' && entries.length === 0) return null;
+          return <div className="stage" key={st.key}>
+            <div className="stage-h"><span className={`stage-no stage-${st.key}`}>{st.no}</span><b>{st.title}</b><span className="stage-desc">{st.desc}</span></div>
+            {st.key === 'learn' && <>
+              <div className="panel">
+                <p className="label">目标短语库</p>
+                {selected.phraseBank.map(([en, zh], i) => <div className="phrase" key={i}><b>{en}</b><span>{zh}</span></div>)}
+              </div>
+              {selected.collocations.length > 0 && <div className="panel">
+                <p className="label">常用搭配</p>
+                {selected.collocations.map(([en, zh], i) => <div className="phrase" key={i}><b>{en}</b><span>{zh}</span></div>)}
+              </div>}
+              {selected.registerLadders.length > 0 && <div className="panel">
+                <p className="label">Register 阶梯 · 语气三档</p>
+                {selected.registerLadders.map((l, i) => <div key={i}>
+                  <div className="rung"><span className="step d">direct</span><span className="txt">{l.direct}</span></div>
+                  <div className="rung"><span className="step s">softened</span><span className="txt">{l.softened}</span></div>
+                  <div className="rung"><span className="step p">diplomatic</span><span className="txt">{l.diplomatic}</span></div>
+                </div>)}
+              </div>}
+            </>}
+            {entries.length > 0 && <div className="panel">
+              <p className="label">{st.key === 'learn' ? '理解自测' : st.key === 'rehearse' ? '排练任务' : '实战任务'}</p>
+              <div className="btnrow">
+                {entries.map(({ t, i }) => t.kind === 'written-artifact'
+                  ? <button key={i} className="btn" onClick={() => startTask(i)}>✍️ 异步写作 · {t.genre}</button>
+                  : t.kind === 'spoken-turn'
+                    ? <button key={i} className="btn" onClick={() => startTask(i)}>🎙 独白排练（{t.timeLimitSec}s）</button>
+                    : t.kind === 'conversation'
+                      ? <button key={i} className="btn" onClick={() => startTask(i)}>🎭 问答强化 · {t.title}（会议子模式）</button>
+                      : t.kind === 'meeting'
+                        ? <button key={i} className="btn" onClick={() => startTask(i)}>🏛 会议模拟 · {t.title}</button>
+                        : <button key={i} className="btn ghost" onClick={() => startTask(i)}>📖 理解自测 · 澄清判断</button>)}
+              </div>
+            </div>}
+          </div>;
+        })}
       </>}
 
       {view === 'practice' && selected && task && <>
         <h1>练习 · {SURFACE_ZH[selected.surface]}</h1>
         <p className="sub">{task.kind === 'spoken-turn'
-          ? '录音 → grounded 语音评审（T1 prosody + T3 self-listen · 无发音分数）'
+          ? '② 练 · 独白排练 → grounded 语音评审（T1 prosody + T3 self-listen · 无发音分数）'
           : task.kind === 'meeting' || task.kind === 'conversation'
             ? '剧本模拟 · 逐回合录音 → grounded 评审（无 band · 无虚假同事反应）'
-            : '复用现有写作二稿流程 · 提交后进入 grounded 管线'}</p>
+            : task.kind === 'clarify-mcq'
+              ? '① 学 · 理解自测 · 选出判断，教练对照正确答案讲解'
+              : '③ 用 · 异步写作 · 复用现有写作二稿流程 · 提交后进入 grounded 管线'}</p>
         <div className="panel">
+          {task.kind === 'clarify-mcq' && <>
+            <p className="label">理解自测 · 澄清判断</p>
+            <div className="template"><b>情境：</b>{task.prompt}</div>
+            <div className="mcq" role="radiogroup" aria-label="选择最合适的判断">
+              {task.choices.map((c, i) => <button key={i} role="radio" aria-checked={response === String(i)}
+                className={`mcq-opt${response === String(i) ? ' on' : ''}`} onClick={() => setResponse(String(i))}>
+                <span className="mcq-letter">{'ABC'[i]}</span><span>{c}</span>
+              </button>)}
+            </div>
+          </>}
           {task.kind === 'written-artifact' && <>
             <p className="label">体裁：{task.genre}</p>
             <div className="template"><b>结构脚手架：</b>{task.structureHints.join(' → ')} · 目标 {task.wordRange[0]}–{task.wordRange[1]} 词</div>
@@ -331,8 +386,8 @@ export default function Workplace() {
             const roleLabel = (key: string) => task.kind === 'meeting' ? (task.roles.find(r => r.key === key)?.label ?? key) : key;
             return <>
               {task.kind === 'conversation' && <>
-                <p className="label">🎭 {task.title} · 多角色模拟</p>
-                <div className="note">ⓘ 对手台词为剧本模拟（非真实同事反应）；反馈只评估你自己的输出。</div>
+                <p className="label">🎭 问答强化 · {task.title} · 会议模拟子模式</p>
+                <div className="note">ⓘ 会议问答的专项预演：对手台词为剧本模拟（非真实同事反应）；反馈只评估你自己的输出。</div>
                 <div className="conv">
                   {task.turns.slice(0, convCursor + 1).map((x, i) => x.kind === 'counterpart'
                     ? <div className="conv-bubble" key={i}>
@@ -366,7 +421,7 @@ export default function Workplace() {
               </>}
               <p className="label">{task.kind === 'meeting' && learner?.kind === 'act'
                 ? `${actZh[learner.expect]} · 限时 ${limit} 秒`
-                : scripted ? `你的回合 · 限时 ${limit} 秒` : `口语回合 · 限时 ${limit} 秒`}</p>
+                : scripted ? `你的回合 · 限时 ${limit} 秒` : `独白排练 · 限时 ${limit} 秒`}</p>
               <div className="template"><b>任务：</b>{brief}{learner && <> · 焦点：{learner.focus.join(' / ')}</>}
                 {task.kind === 'meeting' && learner?.kind === 'act' && learner.to && <> · 对象：{learner.to === 'learner' ? '你' : roleLabel(learner.to)}</>}</div>
               <SessionRecorder limit={limit} clip={take} disabled={busy || uploading || pending}
@@ -384,8 +439,8 @@ export default function Workplace() {
           {error && <p className="note">错误：{error}</p>}
           <div className="btnrow">
             <button className="btn"
-              disabled={busy || pending || uploading || micMode === 'recording' || (task.kind !== 'written-artifact' ? !recordingId : !response.trim())}
-              onClick={submit}>{pending ? '评审中…' : busy ? '提交中…' : task.kind === 'written-artifact' ? '提交并获取反馈 →' : '提交录音并获取反馈 →'}</button>
+              disabled={busy || pending || uploading || micMode === 'recording' || (task.kind === 'written-artifact' || task.kind === 'clarify-mcq' ? !response.trim() : !recordingId)}
+              onClick={submit}>{pending ? '评审中…' : busy ? '提交中…' : task.kind === 'clarify-mcq' ? '提交选择并获取讲解 →' : task.kind === 'written-artifact' ? '提交并获取反馈 →' : '提交录音并获取反馈 →'}</button>
             <button className="btn ghost" onClick={() => setView('scenario')}>返回场景</button>
           </div>
         </div>
@@ -414,7 +469,9 @@ export default function Workplace() {
             ? <button className="btn ghost" onClick={() => { resetVoice(); setView('practice'); }}>🎙 再录一版</button>
             : task?.kind === 'conversation' || task?.kind === 'meeting'
               ? <button className="btn ghost" onClick={() => startTask(taskIndex)}>🎭 再演一遍</button>
-              : <button className="btn ghost" onClick={() => setView('practice')}>✍️ 二稿改进</button>}
+              : task?.kind === 'clarify-mcq'
+                ? <button className="btn ghost" onClick={() => { setResponse(''); setView('practice'); }}>📖 再测一次</button>
+                : <button className="btn ghost" onClick={() => setView('practice')}>✍️ 二稿改进</button>}
           <button className="btn ghost" onClick={() => setView('map')}>回到场景地图</button>
         </div>
       </>}
