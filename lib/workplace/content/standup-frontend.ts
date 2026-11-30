@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const standupFrontend: ScenarioInput = {
   id: "standup-frontend",
-  version: "v3",
+  version: "v4",
   surface: "standup",
   roleLens: "frontend",
   situation: {
@@ -82,9 +82,9 @@ export const standupFrontend: ScenarioInput = {
       title: "每日站会 · 结算页冲刺",
       setting: "冲刺第 8 天每日站会，PM 主持，后端 / 测试 / 前端依次更新，穿插提问。你是前端。",
       roles: [
-        { key: "pm", label: "项目经理", voice: "Ethan" },
-        { key: "backend", label: "后端工程师", voice: "Cherry" },
-        { key: "qa", label: "测试工程师", voice: "Serena" },
+        { key: "pm", label: "项目经理", voice: "Ryan" },
+        { key: "backend", label: "后端工程师", voice: "Jennifer" },
+        { key: "qa", label: "测试工程师", voice: "Katerina" },
       ],
       turns: [
         { kind: "say", role: "pm", move: "open",
