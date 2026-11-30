@@ -22,7 +22,13 @@ export const SURFACES = [
 ] as const;
 export type Surface = typeof SURFACES[number];
 
-export const ROLE_LENSES = ["fullstack", "architect", "qa", "pm", "designer"] as const;
+// Additive only: published rows reference these values; never remove a lens.
+// M2 owner decision (2026-11-30): switchable roles are frontend / backend /
+// fullstack / qa / devops / project-manager / product-manager.
+export const ROLE_LENSES = [
+  "fullstack", "architect", "qa", "pm", "designer",
+  "frontend", "backend", "devops", "project-manager", "product-manager",
+] as const;
 export type RoleLens = typeof ROLE_LENSES[number];
 
 export const WRITING_GENRES = [
