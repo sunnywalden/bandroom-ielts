@@ -7,6 +7,8 @@
 // already accepts recordingId).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestJSON } from '../request-json';
+import SessionRecorder, { type MicMode } from '../speaking-recorder';
+import { uploadWorkplaceTake } from './recording-client';
 import type { WorkplaceScenario, WorkplaceTask } from '@/lib/workplace/scenario';
 import './workplace.css';
 
@@ -58,6 +60,13 @@ export default function Workplace() {
   const [taskState, setTaskState] = useState('');
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Voice channel (spoken-turn): take → purpose-bound upload → recordingId.
+  const [take, setTake] = useState<Blob | null>(null);
+  const [recordingId, setRecordingId] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [micMode, setMicMode] = useState<MicMode>('idle');
+  const stopRequestRef = useRef<(() => void) | null>(null);
 
   const load = useCallback(async () => {
     setError('');
@@ -82,14 +91,30 @@ export default function Workplace() {
     pollRef.current = setTimeout(() => poll(id), 2500);
   }, []);
 
+  const resetVoice = useCallback(() => {
+    setTake(null); setRecordingId(''); setUploadError(''); setUploading(false);
+  }, []);
+
+  const uploadTake = useCallback((blob: Blob) => {
+    if (!selected) return;
+    setRecordingId(''); setUploadError(''); setUploading(true);
+    uploadWorkplaceTake(blob, account, selected.id)
+      .then(id => { setRecordingId(id); setUploading(false); })
+      .catch(e => { setUploadError(e instanceof Error ? e.message : String(e)); setUploading(false); });
+  }, [selected, account]);
+
   const submit = useCallback(async () => {
     if (!selected) return;
+    const isSpoken = selected.tasks[taskIndex]?.kind === 'spoken-turn';
+    if (isSpoken && !recordingId) return;
     setBusy(true); setError('');
     const submissionKey = crypto.randomUUID();
     const body = {
       revision: revision.current,
       workplace: { lastAttempt: { scenarioId: selected.id, taskIndex, at: new Date().toISOString() } },
-      submissionKey, scenarioId: selected.id, scenarioVersion: selected.version, taskIndex, response,
+      submissionKey, scenarioId: selected.id, scenarioVersion: selected.version, taskIndex,
+      response: isSpoken ? '' : response,
+      ...(isSpoken ? { recordingId } : {}),
     };
     const res = await requestJSON<{ attemptId: string; revision: number; error?: string }>('/api/workplace/attempt', {
       method: 'POST',
@@ -102,13 +127,17 @@ export default function Workplace() {
       setAttemptId(res.data.attemptId); setTaskState('queued'); setView('feedback'); setFeedback([]);
       poll(res.data.attemptId);
     } else setError(res.data?.error ?? 'submit_failed');
-  }, [selected, taskIndex, response, account, poll]);
+  }, [selected, taskIndex, response, recordingId, account, poll]);
+
+  const startTask = (i: number) => {
+    setTaskIndex(i); setResponse(''); resetVoice(); setView('practice');
+  };
 
   const openScenario = (s: WorkplaceScenario) => {
     setSelected(s);
     const wi = s.tasks.findIndex(t => t.kind === 'written-artifact');
     setTaskIndex(wi >= 0 ? wi : 0);
-    setResponse(''); setView('scenario');
+    setResponse(''); resetVoice(); setView('scenario');
   };
 
   if (!loaded) return <div className="wp"><p className="sub">加载中…</p></div>;
@@ -178,24 +207,43 @@ export default function Workplace() {
           <ul className="criteria">{selected.successCriteria.map((c, i) => <li key={i}><span className="box">✓</span>{c}</li>)}</ul>
           <div className="btnrow">
             {selected.tasks.map((t, i) => t.kind === 'written-artifact'
-              ? <button key={i} className="btn" onClick={() => { setTaskIndex(i); setView('practice'); }}>✍️ 写：{t.genre}</button>
-              : <button key={i} className="btn ghost" disabled title="口语录音上传流后续接入">🎙 说（即将开通）</button>)}
+              ? <button key={i} className="btn" onClick={() => startTask(i)}>✍️ 写：{t.genre}</button>
+              : t.kind === 'spoken-turn'
+                ? <button key={i} className="btn" onClick={() => startTask(i)}>🎙 说 · 录音排练（{t.timeLimitSec}s）</button>
+                : <button key={i} className="btn ghost" disabled>🎙 对话模拟（即将开通）</button>)}
           </div>
         </div>
       </>}
 
       {view === 'practice' && selected && task && <>
         <h1>练习 · {SURFACE_ZH[selected.surface]}</h1>
-        <p className="sub">复用现有写作二稿流程 · 提交后进入 grounded 管线</p>
+        <p className="sub">{task.kind === 'spoken-turn'
+          ? '录音 → grounded 语音评审（T1 prosody + T3 self-listen · 无发音分数）'
+          : '复用现有写作二稿流程 · 提交后进入 grounded 管线'}</p>
         <div className="panel">
           {task.kind === 'written-artifact' && <>
             <p className="label">体裁：{task.genre}</p>
             <div className="template"><b>结构脚手架：</b>{task.structureHints.join(' → ')} · 目标 {task.wordRange[0]}–{task.wordRange[1]} 词</div>
             <textarea value={response} onChange={e => setResponse(e.target.value)} placeholder={task.brief} />
           </>}
+          {task.kind === 'spoken-turn' && <>
+            <p className="label">口语回合 · 限时 {task.timeLimitSec} 秒</p>
+            <div className="template"><b>任务：</b>{task.brief}</div>
+            <SessionRecorder limit={task.timeLimitSec} clip={take} disabled={busy || uploading}
+              heading="录下你的回合" stopRequestRef={stopRequestRef}
+              onClip={blob => { setTake(blob); uploadTake(blob); }}
+              onActive={setMicMode}
+              onDiscard={() => { setTake(null); setRecordingId(''); setUploadError(''); }} />
+            {uploading && <p className="note">录音上传中…</p>}
+            {uploadError && <p className="note">上传失败：{uploadError}
+              <button className="btn ghost" onClick={() => take && uploadTake(take)}>重试上传</button></p>}
+            {recordingId && !uploading && <p className="note">录音已就绪 ✓（{recordingId.slice(0, 8)}…）</p>}
+          </>}
           {error && <p className="note">错误：{error}</p>}
           <div className="btnrow">
-            <button className="btn" disabled={busy || !response.trim()} onClick={submit}>{busy ? '提交中…' : '提交并获取反馈 →'}</button>
+            <button className="btn"
+              disabled={busy || uploading || micMode === 'recording' || (task.kind === 'spoken-turn' ? !recordingId : !response.trim())}
+              onClick={submit}>{busy ? '提交中…' : task.kind === 'spoken-turn' ? '提交录音并获取反馈 →' : '提交并获取反馈 →'}</button>
             <button className="btn ghost" onClick={() => setView('scenario')}>返回场景</button>
           </div>
         </div>
@@ -212,7 +260,9 @@ export default function Workplace() {
         </div>)}
         <div className="note">ⓘ 本反馈只断言可测量、可引用的内容，不映射 IELTS band，不声称「达到某级职场英语水平」。口语沿用 T1 prosody + T3 self-listen（T2 已退役）。</div>
         <div className="btnrow">
-          <button className="btn ghost" onClick={() => setView('practice')}>✍️ 二稿改进</button>
+          {task?.kind === 'spoken-turn'
+            ? <button className="btn ghost" onClick={() => { resetVoice(); setView('practice'); }}>🎙 再录一版</button>
+            : <button className="btn ghost" onClick={() => setView('practice')}>✍️ 二稿改进</button>}
           <button className="btn ghost" onClick={() => setView('map')}>回到场景地图</button>
         </div>
       </>}
