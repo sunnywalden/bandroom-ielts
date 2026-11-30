@@ -17,6 +17,8 @@ import { initial, oldResults, part3, writings, type Ledger } from "@/app/ledger"
 import { callReviewTool, reviewTools, type ReviewToolOptions } from "./review-tools";
 import { calibrationToolNames, calibrationTools, callCalibrationTool, issueCalibrationCandidates, verdictsForCandidates } from "./calibration";
 import { claimManualReviewTask, completeReviewTask, createReviewTaskStatement, findReviewTaskByAttempt, readServiceHeartbeat, reviewTaskDb, ReviewTaskError } from "./review-tasks";
+import { parseScenario } from "./workplace/scenario";
+import { publishScenario, readScenario, listCatalog } from "./workplace/catalog";
 
 const text = (max: number, description: string) => z.string().trim().min(1).max(max).describe(description);
 const term = text(160, "English word, phrase or collocation.");
@@ -169,6 +171,10 @@ const coachingTools = [
   {name:"add_coach_feedback",description:"Append a private, evidence-based review using its exact reviewAttempts[].id; the page automatically displays it beside that answer. Review one identified attempt for a started day. First use read_study_session or inspect the learner's actual submitted evidence. Never infer pronunciation from a transcript. Existing attempts and scores remain intact; identical retries are deduplicated.",schema:feedbackSpec,readOnly:false},
   {name:"add_learner_note",description:"Save your own reflection or self-assessment note for one submitted attempt. This is a learner note, not a coach rating: it cannot carry a pronunciation band, scorecard, or calibration candidates. Use the exact reviewAttempts[].id from read_study_session.",schema:learnerNoteSpec,readOnly:false},
   {name:"publish_lesson",description:"Add one complete new lesson to this learner's private catalogue for Day 17–62. Verify the British Council source audio, transcript and q/a; use original reading material. Match the learner's exam pathway and budget. Use only after the learner requests preparation or expansion; this does not start the day. A published day cannot be replaced.",schema:publishSpec,readOnly:false},
+  // V2 workplace track (second functional track). Content is original/synthetic,
+  // task-success oriented (never IELTS band). Server derives the content SHA.
+  {name:"publish_scenario",description:"Publish one workplace scenario to this learner's private catalogue. The scenario targets technical engineers' day-to-day communication (standup, code review, debugging help, async messages). Use original or synthetic material only; successCriteria are observable task behaviors, never IELTS bands. The server derives the content SHA; a published (id,version) cannot be replaced.",schema:z.strictObject({scenario:z.record(z.string(),z.unknown())}),readOnly:false},
+  {name:"read_workplace_scenario",description:"Read this learner's published workplace scenarios (optionally one by id/version, or filtered by surface). Returns the scenario content including register ladders and task-success criteria.",schema:z.strictObject({id:z.string().trim().min(1).max(120).optional(),version:z.string().trim().min(1).max(40).optional(),surface:z.string().trim().min(1).max(40).optional()}),readOnly:true},
   {name:"read_recording_bytes",description:"Code-capable clients: retrieve one bounded byte range of the learner's submitted recording, before decoding audio locally. Never display base64. Supply offset=0 for the first block and use nextOffset until null. Use this when an older read_speaking_recording schema lacks bytes mode.",schema:z.strictObject({day:dayNumber,recordingId:z.uuidv4(),offset:z.number().int().min(0).max(12*1024*1024),length:z.number().int().min(1).max(24576).optional()}),readOnly:true},
   {name:"read_speaking_recording",description:"Read a submitted recording. Use audio mode first. If the client omits the sound, retrieve metadata then bytes and reconstruct privately in a supported audio decoder. Technical verification or text alone cannot justify pronunciation or fluency ratings. Device-only recordings can be played in the recording browser.",schema:recordingSpec,readOnly:true},
 ].map(({schema,readOnly,...tool})=>({...tool,inputSchema:z.toJSONSchema(schema),annotations:{readOnlyHint:readOnly,destructiveHint:false}}));
@@ -540,6 +546,18 @@ export async function callCoach(userId:string, name:string, args:unknown, option
           return content({published:true,day,theme:values.lesson.theme,alreadySaved:true});
         }
         return content({published:true,day:row.day,theme:values.lesson.theme});
+      }
+      case "publish_scenario": {
+        const {scenario:raw}=z.strictObject({scenario:z.record(z.string(),z.unknown())}).parse(args);
+        const scenario=await parseScenario(raw);
+        const {published}=await publishScenario(userId,scenario);
+        if(!published)return content({published:true,id:scenario.id,version:scenario.version,sha256:scenario.sha256,alreadySaved:true});
+        return content({published:true,id:scenario.id,version:scenario.version,sha256:scenario.sha256,surface:scenario.surface});
+      }
+      case "read_workplace_scenario": {
+        const q=z.strictObject({id:z.string().trim().min(1).max(120).optional(),version:z.string().trim().min(1).max(40).optional(),surface:z.string().trim().min(1).max(40).optional()}).parse(args);
+        if(q.id){const scenario=await readScenario(userId,q.id,q.version);return content({scenario:scenario??null});}
+        return content({scenarios:await listCatalog(userId,q.surface)});
       }
       case "read_recording_bytes":
       case "read_speaking_recording": {

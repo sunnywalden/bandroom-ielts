@@ -139,6 +139,8 @@ export function createReviewTaskStatement(db: D1Like, input: {
   reviewJobId: string;
   userId: string;
   kind: "text" | "speaking";
+  /** V2 functional track; defaults to 'ielts' so legacy callers are unchanged. */
+  contextKind?: string;
   attemptId: string;
   day: number;
   attemptRevision: number;
@@ -147,12 +149,12 @@ export function createReviewTaskStatement(db: D1Like, input: {
   now: number;
 }) {
   return db.prepare(`INSERT INTO review_tasks
-    (id, review_job_id, user_id, kind, attempt_id, day, attempt_revision, recording_id,
+    (id, review_job_id, user_id, kind, context_kind, attempt_id, day, attempt_revision, recording_id,
      analysis_version, stage, state, fence, attempts, next_at, created_at, updated_at)
-    SELECT ?,?,?,?,?,?,?,?,?, 'read_input','queued',0,0,?,?,?
+    SELECT ?,?,?,?,?,?,?,?,?,?, 'read_input','queued',0,0,?,?,?
     WHERE EXISTS (SELECT 1 FROM review_jobs WHERE id=? AND user_id=?)
     ON CONFLICT(review_job_id) DO NOTHING`)
-    .bind(input.taskId, input.reviewJobId, input.userId, input.kind, input.attemptId, input.day,
+    .bind(input.taskId, input.reviewJobId, input.userId, input.kind, input.contextKind ?? "ielts", input.attemptId, input.day,
       input.attemptRevision, input.recordingId ?? null, input.analysisVersion ?? null, input.now, input.now, input.now,
       input.reviewJobId, input.userId);
 }

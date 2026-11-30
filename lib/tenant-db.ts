@@ -53,6 +53,8 @@ export const TENANT_TABLES = new Set([
   "personal_calibration", "calibration_candidates", "calibration_events",
   "users", "user_cost_ledger", "user_tokens", "consent_events", "dsr_jobs",
   "user_usage_daily", "tenant_metrics_daily", "user_entitlements",
+  // V2 workplace track (per-user, mirror teacher_lessons).
+  "workplace_scenarios", "workplace_assignments",
 ]);
 // Indirectly isolated: protected by joining review_tasks on user_id.
 const INDIRECT_TABLES = new Set(["analysis_artifacts"]);

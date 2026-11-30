@@ -55,6 +55,10 @@ export const reviewTasks = sqliteTable("review_tasks", {
   reviewJobId: text("review_job_id").notNull(),
   userId: text("user_id").notNull(),
   kind: text("kind").notNull(), // 'text' | 'speaking'
+  // V2: functional track. 'ielts' (default, legacy) | 'workplace'. The review
+  // pipeline is track-agnostic; this column lets the runner pick the rubric
+  // without parsing the frozen snapshot. Additive, backward compatible.
+  contextKind: text("context_kind").notNull().default("ielts"),
   attemptId: text("attempt_id").notNull(),
   day: integer("day").notNull(),
   attemptRevision: integer("attempt_revision").notNull(),
@@ -85,6 +89,8 @@ export const reviewTasks = sqliteTable("review_tasks", {
   // Cross-tenant runner claim (rev2 §7): the claim-any query cannot use the
   // per-user due index, so it gets its own (state, next_at, id) index.
   index("review_tasks_claim_any").on(table.state, table.nextAt, table.id),
+  // V2: track-filtered due scan (runner picks workplace vs ielts rubric).
+  index("review_tasks_context_due").on(table.contextKind, table.state, table.nextAt, table.id),
 ]);
 
 export const analysisArtifacts = sqliteTable("analysis_artifacts", {
@@ -415,3 +421,37 @@ export const serviceHeartbeats = sqliteTable("service_heartbeats", {
   processed: integer("processed").notNull().default(0),
   updatedAt: integer("updated_at").notNull(),
 });
+
+// V2 workplace track — per-user published scenario catalog. Mirrors teacher_lessons
+// (per-user publish via admin/coach) so every row carries user_id and the tenant
+// tripwire applies unchanged. Content is content-addressed (sha256); the frozen
+// review snapshot references the SHA, so a published scenario is immutable.
+export const workplaceScenarios = sqliteTable("workplace_scenarios", {
+  userId: text("user_id").notNull(),
+  id: text("id").notNull(),
+  version: text("version").notNull(),
+  sha256: text("sha256").notNull(),
+  surface: text("surface").notNull(),
+  roleLens: text("role_lens").notNull(),
+  payload: text("payload_json", { mode: "json" }).$type<import("@/lib/workplace/scenario").WorkplaceScenario>().notNull(),
+  provenance: text("provenance").notNull().default("original"),
+  createdAt: text("created_at").notNull(),
+}, table => [
+  primaryKey({ columns: [table.userId, table.id, table.version] }),
+  uniqueIndex("workplace_scenarios_sha").on(table.userId, table.sha256),
+  index("workplace_scenarios_surface").on(table.userId, table.surface),
+]);
+
+// V2 workplace track — per-user rehearsal assignments (weekly rehearsal packs,
+// deliberately NOT the IELTS Day N schedule).
+export const workplaceAssignments = sqliteTable("workplace_assignments", {
+  userId: text("user_id").notNull(),
+  scenarioId: text("scenario_id").notNull(),
+  scenarioVersion: text("scenario_version").notNull(),
+  weekKey: text("week_key").notNull(),
+  state: text("state").notNull().default("assigned"),
+  createdAt: text("created_at").notNull(),
+}, table => [
+  primaryKey({ columns: [table.userId, table.scenarioId, table.weekKey] }),
+  index("workplace_assignments_week").on(table.userId, table.weekKey),
+]);

@@ -53,6 +53,10 @@ export const TENANT_DB_ALLOWLIST = [
     reason: "admin publishes a lesson for an explicitly targeted tenant",
   },
   {
+    file: "app/api/admin/publish-scenario/route.ts",
+    reason: "V2: admin publishes a workplace scenario for an explicitly targeted tenant (mirrors publish-lesson)",
+  },
+  {
     file: "app/api/admin/queue/route.ts",
     reason: "admin queue view is a cross-tenant, content-blind aggregate",
   },
