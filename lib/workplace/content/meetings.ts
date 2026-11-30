@@ -1,8 +1,9 @@
-// V2 meeting parity layer (owner direction 2026-11-30): every meeting-type
-// surface ships a realistic meeting simulation for each participating role.
-// Composed onto the base packs in index.ts (base v1 → v2 with the meeting
-// appended); the three flagship packs already embed their meetings at v3.
-// async-message is solo async writing — intentionally no meeting.
+// V2 meeting layer (owner direction 2026-11-30; unified in review phase 4):
+// the SINGLE home of every meeting script — all 73 meeting-bearing packs,
+// including the three former flagships (standup-frontend / kickoff-backend /
+// design-critique-backend). Composed onto the base packs in index.ts, which
+// appends the meeting and takes the published version from here (single
+// version strategy). async-message is solo async writing — no meeting.
 // Each script: facilitator opens → role updates → natural Q&A → the learner
 // (the pack's role) acts → close. Scripted participants are simulation only.
 import type { WorkplaceTask } from "../scenario";
@@ -870,4 +871,292 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good — let's confirm the bandwidth or enable a local cache. Thursday's window depends on it, so we'll escalate if needed. Thanks.", zh: "好——确认带宽或开本地缓存。周四窗口靠它，必要时升级。谢谢。" },
     ],
   }},
+  // ---- flagship meetings unified into the composition layer (review phase 4, P2-B) ----
+  "standup-frontend": { version: "v6", task: {
+    "kind": "meeting",
+    "title": "每日站会 · 结算页冲刺",
+    "setting": "冲刺第 8 天每日站会，PM 主持，后端 / 测试 / 前端依次更新，穿插提问。你是前端。",
+    "roles": [
+      {
+        "key": "pm",
+        "label": "项目经理",
+        "voice": "Ryan"
+      },
+      {
+        "key": "backend",
+        "label": "后端工程师",
+        "voice": "Jennifer"
+      },
+      {
+        "key": "qa",
+        "label": "测试工程师",
+        "voice": "Katerina"
+      }
+    ],
+    "turns": [
+      {
+        "kind": "say",
+        "role": "pm",
+        "move": "open",
+        "en": "Quick standup — checkout sprint, day eight. Around the room: yesterday, today, blockers. Thirty seconds each, and let's flag anything that needs a decision. Backend, start us off.",
+        "zh": "快速站会——结算页冲刺第八天。挨个来：昨天、今天、阻塞。每人三十秒，需要决定的事标出来。后端先来。"
+      },
+      {
+        "kind": "say",
+        "role": "backend",
+        "move": "update",
+        "en": "Yesterday I froze the payments schema and shipped the mock, so frontend should be unblocked on types. Today I finish the refund endpoint. No blockers from my side.",
+        "zh": "昨天我冻结了支付 schema、给了 mock，前端类型应该不卡了。今天完成退款端点。我这边没阻塞。"
+      },
+      {
+        "kind": "say",
+        "role": "qa",
+        "move": "update",
+        "en": "Twenty-four cases written for payments, eighteen executed, all green so far. Today I finish execution. My blocker is staging — it failed two deploys last night and it's still shaky.",
+        "zh": "支付用例写了二十四条，执行十八条，目前全绿。今天跑完。我的阻塞是 staging——昨晚两次部署失败，现在还不稳。"
+      },
+      {
+        "kind": "say",
+        "role": "qa",
+        "move": "question",
+        "to": "backend",
+        "en": "Backend, is the staging instability your deploy or the platform? I need to know for Thursday's test entry — if it's not stable I can't start on time.",
+        "zh": "后端，staging 不稳是你的部署还是平台？我周四测试准入需要知道——不稳定我就没法准时开始。"
+      },
+      {
+        "kind": "say",
+        "role": "backend",
+        "move": "answer",
+        "to": "qa",
+        "en": "It's the platform image-pull timeout, not my change — DevOps is on it. I'll confirm by noon so you can plan around it.",
+        "zh": "是平台镜像拉取超时，不是我的改动——DevOps 在跟。我中午前确认，你好围着排。"
+      },
+      {
+        "kind": "act",
+        "expect": "update",
+        "brief": "Give your 30-second frontend update: yesterday / today / one blocker with a specific ask and deadline.",
+        "timeLimitSec": 30,
+        "focus": [
+          "昨天/今天/阻塞",
+          "请求带时间"
+        ]
+      },
+      {
+        "kind": "say",
+        "role": "pm",
+        "move": "question",
+        "to": "learner",
+        "en": "Frontend, if the schema mock slips, does the checkout milestone slip? Give me options, not just problems — I need to know what we can do.",
+        "zh": "前端，要是 schema mock 延了，结算页里程碑会延吗？给我选项，别只抛问题——我要知道我们能做什么。"
+      },
+      {
+        "kind": "act",
+        "expect": "answer",
+        "brief": "State the impact and two options (mock-first vs re-sequence) with your recommendation.",
+        "timeLimitSec": 45,
+        "focus": [
+          "影响讲清",
+          "两个选项",
+          "推荐与理由"
+        ]
+      },
+      {
+        "kind": "say",
+        "role": "pm",
+        "move": "close",
+        "en": "Good. I'll log the staging risk and the mock decision, and we'll keep an eye on the entry date. Same time tomorrow — let's get to it.",
+        "zh": "好。我记下 staging 风险和 mock 决定，准入日期持续盯着。明天同一时间——开工。"
+      }
+    ]
+  } },
+  "kickoff-backend": { version: "v6", task: {
+    "kind": "meeting",
+    "title": "项目动员会 · 导出平台",
+    "setting": "导出平台动员会，PM 主持，产品讲问题、前端讲依赖，你代表后端提案并参与问答。",
+    "roles": [
+      {
+        "key": "pm",
+        "label": "项目经理",
+        "voice": "Ryan"
+      },
+      {
+        "key": "pm-product",
+        "label": "产品经理",
+        "voice": "Katerina"
+      },
+      {
+        "key": "frontend-lead",
+        "label": "前端负责人",
+        "voice": "Jennifer"
+      },
+      {
+        "key": "qa-lead",
+        "label": "测试负责人",
+        "voice": "Kiki"
+      }
+    ],
+    "turns": [
+      {
+        "kind": "say",
+        "role": "pm",
+        "move": "open",
+        "en": "Kickoff for the export platform. Goal: agree the plan, dates, and owners today. Product first to frame the problem, then each workstream. Let's leave with commitments, not just discussion.",
+        "zh": "导出平台动员会。目标：今天定计划、日期、owner。产品先框定问题，然后各工作流。我们离开时要有承诺，不只是讨论。"
+      },
+      {
+        "kind": "say",
+        "role": "pm-product",
+        "move": "update",
+        "en": "The problem: enterprise customers can't export by department, and we've lost three deals over it. The MVP is CSV by department; themes and advanced filters are explicitly out for now.",
+        "zh": "问题：企业客户没法按部门导出，我们为此丢了三个单。MVP 是按部门 CSV；主题和高级筛选明确先不做。"
+      },
+      {
+        "kind": "say",
+        "role": "frontend-lead",
+        "move": "update",
+        "en": "Frontend needs frozen tokens and API mocks before integration, but we can start components in week one against the mocks. So backend, the freeze timing matters to us.",
+        "zh": "前端联调前需要冻结 token 和 API mock，但第一周可以对着 mock 先做组件。所以后端，冻结时机对我们很重要。"
+      },
+      {
+        "kind": "act",
+        "expect": "update",
+        "brief": "Propose contract-first: week-1 freeze plus mocks, the two-step migration, and the no-breaking commitment.",
+        "timeLimitSec": 45,
+        "focus": [
+          "contract-first",
+          "两步迁移",
+          "兼容承诺"
+        ]
+      },
+      {
+        "kind": "say",
+        "role": "qa-lead",
+        "move": "question",
+        "to": "learner",
+        "en": "Backend, how do we test the migration lock without touching production data? I need that drivable in staging, not a risk we discover on release day.",
+        "zh": "后端，迁移锁表怎么测又不碰生产数据？我要在 staging 可驱动，不是发布日才发现的风险。"
+      },
+      {
+        "kind": "act",
+        "expect": "answer",
+        "brief": "Explain the staging rehearsal with resettable data and the off-peak window.",
+        "timeLimitSec": 45,
+        "focus": [
+          "staging 演练",
+          "可重置数据",
+          "低峰窗口"
+        ]
+      },
+      {
+        "kind": "act",
+        "expect": "ask",
+        "to": "pm",
+        "brief": "Ask the PM to lock the contract-freeze date today so downstream teams can plan.",
+        "timeLimitSec": 30,
+        "focus": [
+          "请求定日期",
+          "说明下游影响"
+        ]
+      },
+      {
+        "kind": "say",
+        "role": "pm",
+        "move": "answer",
+        "to": "learner",
+        "en": "Agreed — freeze is end of week one, I'll log it. The migration window we'll set after the DBA review, so we're not guessing at the lock impact.",
+        "zh": "同意——冻结定在第一周末，我记下。迁移窗口等 DBA 评审后定，这样锁表影响不是猜的。"
+      },
+      {
+        "kind": "say",
+        "role": "pm",
+        "move": "close",
+        "en": "Plan agreed: freeze week one, demo week two, release week four. Owners in the minutes, escalation path clear. Let's build.",
+        "zh": "计划达成：第一周冻结、第二周 demo、第四周发布。owner 进纪要，升级路径清楚。开干。"
+      }
+    ]
+  } },
+  "design-critique-backend": { version: "v6", task: {
+    "kind": "meeting",
+    "title": "API 设计评审 · 导出接口",
+    "setting": "导出 API 设计评审，产品主持，前端与测试质询，你代表后端答辩并向产品提问。",
+    "roles": [
+      {
+        "key": "pm-product",
+        "label": "产品经理",
+        "voice": "Katerina"
+      },
+      {
+        "key": "frontend",
+        "label": "前端工程师",
+        "voice": "Jennifer"
+      },
+      {
+        "key": "qa",
+        "label": "测试工程师",
+        "voice": "Ryan"
+      }
+    ],
+    "turns": [
+      {
+        "kind": "say",
+        "role": "pm-product",
+        "move": "open",
+        "en": "Design review for the export API. Backend walks the contract, then we challenge it against the customer story. I want us to catch problems before freeze, not after.",
+        "zh": "导出 API 设计评审。后端讲契约，然后我们对照客户故事挑刺。我要冻结前抓住问题，不是之后。"
+      },
+      {
+        "kind": "say",
+        "role": "frontend",
+        "move": "question",
+        "to": "learner",
+        "en": "Your error codes don't distinguish forbidden from not-found — my UI can't branch on them. Can we fix that before the contract freezes? Otherwise I'm guessing.",
+        "zh": "你的错误码不区分无权限和不存在——我 UI 没法分支。契约冻结前能改吗？不然我只能猜。"
+      },
+      {
+        "kind": "act",
+        "expect": "answer",
+        "brief": "Acknowledge the gap, propose distinct 403/404, and commit to it before freeze.",
+        "timeLimitSec": 45,
+        "focus": [
+          "承认缺口",
+          "403/404 替代",
+          "冻结前承诺"
+        ]
+      },
+      {
+        "kind": "say",
+        "role": "qa",
+        "move": "update",
+        "en": "I'll need failure cases for the row cap and the async job, so the contract should define the 429 retry semantics — not leave them implicit.",
+        "zh": "我需要行数上限和异步任务的失败用例，所以契约要定义 429 重试语义——别留成隐含的。"
+      },
+      {
+        "kind": "act",
+        "expect": "ask",
+        "to": "pm-product",
+        "brief": "Ask product how to message the row cap to customers without losing trust.",
+        "timeLimitSec": 30,
+        "focus": [
+          "对客口径",
+          "上限即保护"
+        ]
+      },
+      {
+        "kind": "say",
+        "role": "pm-product",
+        "move": "answer",
+        "to": "learner",
+        "en": "Frame it as protection: 'large exports run as a job so nothing times out.' I'll align the customer note so we're telling one consistent story.",
+        "zh": "包装成保护：「大导出走任务，不会超时。」我对齐客户说明，这样我们讲一个一致的故事。"
+      },
+      {
+        "kind": "say",
+        "role": "pm-product",
+        "move": "close",
+        "en": "Good — 403/404 split, 429 semantics, and cap-as-protection messaging agreed. Freeze Friday. Thanks, that's a much clearer contract.",
+        "zh": "好——403/404 拆分、429 语义、上限即保护口径达成。周五冻结。谢谢，契约清楚多了。"
+      }
+    ]
+  } },
+
 };
