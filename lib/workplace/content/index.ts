@@ -15,7 +15,7 @@
 // code-review / test-case-review / debug-help / demo. Roles participate where
 // they contribute real domain content (PM-project has no code/design/test lane;
 // PM-product has no incident/postmortem lane). interview stays deferred.
-import type { ScenarioInput } from "../scenario";
+import type { Level, ScenarioInput, Surface } from "../scenario";
 import { standupFullstack } from "./standup-fullstack";
 import { triageQa } from "./triage-qa";
 import { requirementClarifyFullstack } from "./requirement-clarify-fullstack";
@@ -184,9 +184,35 @@ const basePacks: ScenarioInput[] = [
   postmortemProjectManager,
 ];
 
+// Difficulty gradient (design review P1-B): one documented rubric, applied per
+// surface so every role journey runs foundation → working → advanced.
+// - foundation: predictable solo output on a fixed structure (30s standup
+//   update, async note) — the learner controls the whole turn.
+// - working: evidence-based review and clarification with register control
+//   (code/test/design-adjacent critique, triage, debugging, sync, demo, retro).
+// - advanced: high-stakes multi-party negotiation under ambiguity (kickoff
+//   commitments, design critique trade-offs, incident postmortem).
+export const SURFACE_LEVEL: Record<Surface, Level> = {
+  standup: "foundation",
+  "async-message": "foundation",
+  "code-review": "working",
+  "debug-help": "working",
+  triage: "working",
+  "requirement-clarify": "working",
+  "test-case-review": "working",
+  "weekly-sync": "working",
+  demo: "working",
+  retro: "working",
+  kickoff: "advanced",
+  "design-critique": "advanced",
+  postmortem: "advanced",
+  interview: "advanced",
+};
+
 export const workplaceContent: ScenarioInput[] = basePacks.map(p => {
   const m = meetingScripts[p.id];
-  return m ? { ...p, version: m.version, tasks: [...p.tasks, m.task] } : p;
+  const withLevel = { ...p, level: SURFACE_LEVEL[p.surface] };
+  return m ? { ...withLevel, version: m.version, tasks: [...withLevel.tasks, m.task] } : withLevel;
 });
 export {
   standupFullstack,

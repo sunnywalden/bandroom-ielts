@@ -17,9 +17,9 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
-PROMPT_VERSION = "bandroom-coach-prompts-2026-11-23.1"
+PROMPT_VERSION = "bandroom-coach-prompts-2026-11-30.1"
 
 MAX_FEEDBACK = 6000
 MAX_EVIDENCE = 2000
@@ -74,7 +74,7 @@ def load_prompt(name: str) -> str:
     """Load a versioned prompt file from ``runner/prompts``."""
     if name not in {"text_rubric", "speaking_rubric", "grounded_audio", "writing_cards", "writing_delta", "writing_recheck",
                     "workplace_text_rubric", "workplace_speaking_rubric", "workplace_conversation_rubric",
-                    "workplace_meeting_rubric"}:
+                    "workplace_meeting_rubric", "workplace_grounded_audio"}:
         raise KeyError(f"unknown prompt: {name}")
     return (PROMPTS_DIR / f"{name}.txt").read_text(encoding="utf-8").strip()
 
@@ -143,8 +143,18 @@ def _cites_learner_text(evidence: str, response: str) -> bool:
     return any(_contains_word(lowered, token) for token in candidates)
 
 
-def workplace_violation(feedback: str, evidence: str, response: str) -> tuple[str, str] | None:
-    """Return (code, message) for the first workplace honesty violation, else None."""
+def workplace_violation(
+    feedback: str, evidence: str, response: str, *, recording_id: str | None = None
+) -> tuple[str, str] | None:
+    """Return (code, message) for the first workplace honesty violation, else None.
+
+    With ``recording_id`` (audio attempts), the grounded evidence field is the
+    calibrated prosody record + recordingId by design (build_evidence_text), and
+    the learner-word citation lives in the feedback body's precise-quote section.
+    Mirroring _require_citation's convention, naming the recording OR quoting the
+    learner in feedback/evidence satisfies auditability. Text attempts keep the
+    evidence-only citation rule unchanged.
+    """
     claim = " ".join((feedback, evidence))
     if re.search(_WP_BAND_TERM + _CLAIM_SEPARATOR + _WP_BAND_NUMBER, claim, re.IGNORECASE):
         return ("workplace_band_mapping",
@@ -155,10 +165,33 @@ def workplace_violation(feedback: str, evidence: str, response: str) -> tuple[st
     if _WP_FABRICATED_COLLEAGUE.search(claim):
         return ("workplace_fabricated_colleague",
                 "Do not fabricate a colleague's reaction or quote.")
-    if not _cites_learner_text(evidence, response):
+    if recording_id:
+        cited = (
+            recording_id in evidence
+            or _cites_learner_text(feedback, response)
+            or _cites_learner_text(evidence, response)
+        )
+    else:
+        cited = _cites_learner_text(evidence, response)
+    if not cited:
         return ("uncited_evidence",
                 "Evidence must quote the learner's own wording so the review is auditable.")
     return None
+
+
+def workplace_criteria_gaps(feedback: str, criteria: Sequence[str]) -> list[str]:
+    """Success criteria the feedback failed to address verbatim (design review
+    P1-C). The workplace rubrics instruct the model to copy each successCriteria
+    string as a label and give a three-state observation under it; this check
+    makes that alignment auditable instead of hopeful. Whitespace is normalised
+    so line-wrapping a label is not a violation. IELTS never calls this."""
+    lowered = re.sub(r"\s+", "", feedback or "")
+    gaps: list[str] = []
+    for criterion in criteria:
+        label = re.sub(r"\s+", "", str(criterion or ""))
+        if label and label not in lowered:
+            gaps.append(str(criterion))
+    return gaps
 
 
 def _attempt_payload(snapshot: Mapping[str, Any]) -> dict[str, Any]:

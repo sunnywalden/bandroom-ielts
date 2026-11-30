@@ -14,6 +14,12 @@
 .wp .rchip{border:1px solid var(--line);background:var(--card);color:var(--ink2);font-family:inherit;font-size:12.5px;font-weight:600;line-height:1;padding:7px 14px;border-radius:99px;cursor:pointer}
 .wp .rchip:hover{border-color:var(--teal-line);color:var(--teal)}
 .wp .rchip.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.wp .levels{margin-top:8px}
+.wp .lchip{font-size:11.5px;padding:5px 12px}
+.wp .lv{display:inline-block;font-size:10.5px;font-weight:650;padding:1px 8px;border-radius:99px;margin-left:7px;vertical-align:1px}
+.wp .lv-foundation{background:var(--teal-soft);color:var(--teal)}
+.wp .lv-working{background:var(--bronze-soft);color:var(--bronze)}
+.wp .lv-advanced{background:var(--soft);color:var(--ink2);border:1px solid var(--line)}
 .wp .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:13px}
 .wp .scard{border:1px solid var(--line);background:var(--card);border-radius:13px;padding:16px;text-align:left;display:flex;flex-direction:column;gap:8px;cursor:pointer;font:inherit;color:inherit}
 .wp .scard:hover{border-color:var(--teal-line)}

@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const designCritiqueBackend: ScenarioInput = {
   id: "design-critique-backend",
-  version: "v5",
+  version: "v6",
   surface: "design-critique",
   roleLens: "backend",
   situation: {

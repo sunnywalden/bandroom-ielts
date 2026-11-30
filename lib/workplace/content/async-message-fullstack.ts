@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const asyncMessageFullstack: ScenarioInput = {
   id: "async-message-fullstack",
-  version: "v1",
+  version: "v2",
   surface: "async-message",
   roleLens: "fullstack",
   situation: {
