@@ -9,7 +9,9 @@ import { createReviewTaskStatement, type ReviewTaskDb } from "./review-tasks";
 export type FrozenReview = {
   sourceId: string;
   attempt: ReviewAttempt;
-  context: ReturnType<typeof reviewContext> & WritingRevisionContext;
+  // V2: the context is either the IELTS branch (unchanged) or the workplace
+  // branch. Both intersect the optional second-draft writing context.
+  context: (ReturnType<typeof reviewContext> | import("@/lib/workplace/review-context").WorkplaceReviewContext) & WritingRevisionContext;
   recording?: { sha256: string; bytes: number };
 };
 
@@ -94,6 +96,7 @@ export async function submitReview(
     reviewJobId: id,
     userId,
     kind: snapshot.attempt.stage === "speak" && snapshot.attempt.recordingId ? "speaking" : "text",
+    contextKind: (snapshot.context as { contextKind?: string }).contextKind ?? "ielts",
     attemptId: id,
     day: snapshot.attempt.day,
     attemptRevision: revision + 1,

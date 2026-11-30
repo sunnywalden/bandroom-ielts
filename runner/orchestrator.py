@@ -46,6 +46,7 @@ from .content_rules import (
     ValidatedFeedback,
     feedback_to_tool_args,
     validate_feedback,
+    workplace_violation,
 )
 from .grounded_audio import GroundedConfig
 from .mcp_client import (
@@ -988,6 +989,15 @@ class CoachRunner:
             audio_used=False,
             response=str(attempt.get("response") or ""),
         )
+        # V2: workplace track adds honesty rules (no band mapping, no proficiency
+        # level, no fabricated colleague). The IELTS path above is unchanged.
+        context = attempt.get("context") or {}
+        if isinstance(context, Mapping) and context.get("contextKind") == "workplace":
+            violation = workplace_violation(
+                validated.feedback, validated.evidence, str(attempt.get("response") or "")
+            )
+            if violation:
+                raise ContentRuleError(violation[0], violation[1], retryable=True)
         return Produced(validated=validated, day=day, stage=stage)
 
     def _complete_writing(self, system: str, user: str) -> str:
