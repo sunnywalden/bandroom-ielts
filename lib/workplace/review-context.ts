@@ -5,7 +5,7 @@
 // runner reads contextKind to select the workplace rubric; successCriteria and
 // rubricRef come from the published scenario (server-authoritative), never from
 // the client submission.
-import type { ConversationTurn, WorkplaceScenario, WorkplaceTask } from "./scenario";
+import type { ConversationTurn, MeetingTurn, WorkplaceScenario, WorkplaceTask } from "./scenario";
 
 export type WorkplaceReviewContext = {
   contextKind: "workplace";
@@ -35,6 +35,16 @@ export type WorkplaceReviewContext = {
     history: ConversationTurn[];
     learnerTurn: { index: number; brief: string; timeLimitSec: number; focus: string[] };
   };
+  // Realistic meeting simulation: the scripted meeting slice up to (not
+  // including) the learner act under review. `say` turns are SIMULATION
+  // context (TTS-voiced scripted participants), never real-person observations.
+  meeting?: {
+    title: string;
+    setting: string;
+    roles: { key: string; label: string; voice?: string }[];
+    history: MeetingTurn[];
+    learnerAct: { index: number; expect: "update" | "answer" | "ask"; brief: string; timeLimitSec: number; focus: string[]; to?: string };
+  };
 };
 
 export function workplaceReviewContext(scenario: WorkplaceScenario, taskIndex: number, turnIndex?: number): WorkplaceReviewContext {
@@ -51,6 +61,23 @@ export function workplaceReviewContext(scenario: WorkplaceScenario, taskIndex: n
     registerLadders: scenario.registerLadders,
     taskKind: task.kind,
   };
+  if (task.kind === "meeting") {
+    if (turnIndex === undefined || !Number.isInteger(turnIndex)) throw new Error("workplace_meeting_turn_required");
+    const act = task.turns[turnIndex];
+    if (!act || act.kind !== "act") throw new Error("workplace_meeting_turn_not_act");
+    return {
+      ...base,
+      taskBrief: act.brief,
+      timeLimitSec: act.timeLimitSec,
+      meeting: {
+        title: task.title,
+        setting: task.setting,
+        roles: task.roles,
+        history: task.turns.slice(0, turnIndex),
+        learnerAct: { index: turnIndex, expect: act.expect, brief: act.brief, timeLimitSec: act.timeLimitSec, focus: act.focus, ...(act.to ? { to: act.to } : {}) },
+      },
+    };
+  }
   if (task.kind === "conversation") {
     if (turnIndex === undefined || !Number.isInteger(turnIndex)) throw new Error("workplace_conversation_turn_required");
     const turn = task.turns[turnIndex];

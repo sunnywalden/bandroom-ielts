@@ -166,3 +166,71 @@ test("conversation rejects single-role, learner-first, over-long, and off-cast s
   const offCast = convTask({ turns: convTask().turns.map(x => x.kind === "counterpart" ? { ...x, role: "ceo" } : x) });
   await assert.rejects(() => parseScenario(validInput({ tasks: [offCast] })));
 });
+
+// Realistic meeting simulation contract (owner correction 2026-11-30).
+function meetingTask(overrides = {}) {
+  return {
+    kind: "meeting", title: "站会", setting: "每日站会",
+    roles: [{ key: "pm", label: "PM" }, { key: "backend", label: "后端" }],
+    turns: [
+      { kind: "say", role: "pm", move: "open", en: "Quick standup.", zh: "快速站会。" },
+      { kind: "say", role: "backend", move: "update", en: "Schema frozen.", zh: "schema 冻结。" },
+      { kind: "act", expect: "update", brief: "Your update.", timeLimitSec: 30, focus: ["三段"] },
+      { kind: "say", role: "pm", move: "close", en: "Done.", zh: "结束。" },
+    ],
+    ...overrides,
+  };
+}
+
+test("meeting task parses with open/close bookends and a learner act", async () => {
+  const s = await parseScenario(validInput({ tasks: [meetingTask()] }));
+  const t = s.tasks[0];
+  assert.equal(t.kind, "meeting");
+  assert.equal(t.turns[0].move, "open");
+  assert.equal(t.turns[t.turns.length - 1].move, "close");
+});
+
+test("meeting rejects missing bookends, no act, single role, and unpaired Q&A", async () => {
+  const noOpen = meetingTask({ turns: meetingTask().turns.slice(1) });
+  await assert.rejects(() => parseScenario(validInput({ tasks: [noOpen] })));
+  const noClose = meetingTask({ turns: meetingTask().turns.slice(0, -1) });
+  await assert.rejects(() => parseScenario(validInput({ tasks: [noClose] })));
+  const noAct = meetingTask({ turns: [
+    { kind: "say", role: "pm", move: "open", en: "Hi.", zh: "嗨。" },
+    { kind: "say", role: "backend", move: "update", en: "Done.", zh: "完成。" },
+    { kind: "say", role: "pm", move: "close", en: "Bye.", zh: "再见。" },
+  ]});
+  await assert.rejects(() => parseScenario(validInput({ tasks: [noAct] })));
+  const singleRole = meetingTask({ turns: meetingTask().turns.map(x => x.kind === "say" ? { ...x, role: "pm" } : x) });
+  await assert.rejects(() => parseScenario(validInput({ tasks: [singleRole] })));
+  // question to learner not followed by an answer act
+  const unpaired = meetingTask({ turns: [
+    { kind: "say", role: "pm", move: "open", en: "Hi.", zh: "嗨。" },
+    { kind: "say", role: "pm", move: "question", to: "learner", en: "Status?", zh: "状态？" },
+    { kind: "say", role: "backend", move: "update", en: "Done.", zh: "完成。" },
+    { kind: "act", expect: "update", brief: "Update.", timeLimitSec: 30, focus: ["x"] },
+    { kind: "say", role: "pm", move: "close", en: "Bye.", zh: "再见。" },
+  ]});
+  await assert.rejects(() => parseScenario(validInput({ tasks: [unpaired] })));
+  // learner ask not followed by a scripted answer
+  const askUnpaired = meetingTask({ turns: [
+    { kind: "say", role: "pm", move: "open", en: "Hi.", zh: "嗨。" },
+    { kind: "act", expect: "ask", to: "pm", brief: "Ask.", timeLimitSec: 30, focus: ["x"] },
+    { kind: "say", role: "backend", move: "update", en: "Done.", zh: "完成。" },
+    { kind: "say", role: "pm", move: "close", en: "Bye.", zh: "再见。" },
+  ]});
+  await assert.rejects(() => parseScenario(validInput({ tasks: [askUnpaired] })));
+});
+
+test("meeting accepts bidirectional Q&A (question→answer act, ask→answer say)", async () => {
+  const t = meetingTask({ turns: [
+    { kind: "say", role: "pm", move: "open", en: "Hi.", zh: "嗨。" },
+    { kind: "say", role: "pm", move: "question", to: "learner", en: "Risk?", zh: "风险？" },
+    { kind: "act", expect: "answer", brief: "Answer.", timeLimitSec: 30, focus: ["x"] },
+    { kind: "act", expect: "ask", to: "backend", brief: "Ask.", timeLimitSec: 30, focus: ["y"] },
+    { kind: "say", role: "backend", move: "answer", to: "learner", en: "Yes.", zh: "是。" },
+    { kind: "say", role: "pm", move: "close", en: "Bye.", zh: "再见。" },
+  ]});
+  const s = await parseScenario(validInput({ tasks: [t] }));
+  assert.equal(s.tasks[0].turns.filter(x => x.kind === "act").length, 2);
+});

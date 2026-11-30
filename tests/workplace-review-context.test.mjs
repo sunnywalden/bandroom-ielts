@@ -127,3 +127,37 @@ test("conversation context fails closed without a learner turn index", async () 
   assert.throws(() => workplaceReviewContext(scenario, 0, 0), /turn_not_learner/); // counterpart turn
   assert.throws(() => workplaceReviewContext(scenario, 0, 99), /turn_not_learner/);
 });
+
+// Meeting context: server-authoritative slice up to the learner act.
+const meetingScenarioInput = {
+  ...base,
+  tasks: [{
+    kind: "meeting", title: "站会", setting: "每日站会",
+    roles: [{ key: "pm", label: "PM", voice: "Ethan" }, { key: "backend", label: "后端" }],
+    turns: [
+      { kind: "say", role: "pm", move: "open", en: "Quick standup.", zh: "快速站会。" },
+      { kind: "say", role: "backend", move: "update", en: "Schema frozen.", zh: "schema 冻结。" },
+      { kind: "act", expect: "update", brief: "Your update.", timeLimitSec: 30, focus: ["三段"] },
+      { kind: "say", role: "pm", move: "close", en: "Done.", zh: "结束。" },
+    ],
+  }],
+};
+
+test("meeting context slices history up to the act and carries expect mode", async () => {
+  const scenario = await parseScenario(meetingScenarioInput);
+  const ctx = workplaceReviewContext(scenario, 0, 2);
+  assert.equal(ctx.taskKind, "meeting");
+  assert.equal(ctx.meeting.learnerAct.index, 2);
+  assert.equal(ctx.meeting.learnerAct.expect, "update");
+  assert.equal(ctx.meeting.history.length, 2);
+  assert.equal(ctx.meeting.history[0].move, "open");
+  assert.equal(ctx.meeting.roles[0].voice, "Ethan");
+  assert.equal(ctx.meeting.setting, "每日站会");
+});
+
+test("meeting context fails closed without an act index", async () => {
+  const scenario = await parseScenario(meetingScenarioInput);
+  assert.throws(() => workplaceReviewContext(scenario, 0), /turn_required/);
+  assert.throws(() => workplaceReviewContext(scenario, 0, 0), /turn_not_act/);
+  assert.throws(() => workplaceReviewContext(scenario, 0, 99), /turn_not_act/);
+});
