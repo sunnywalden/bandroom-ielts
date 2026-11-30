@@ -93,3 +93,37 @@ test("IELTS no-lesson context is byte-identical", () => {
   const attempt = { id: "a", day: 12, field: "writeOriginal", index: 0, stage: "write", title: "", kind: "subjective", response: "x", conditions: "", evidence: "" };
   assert.deepEqual(reviewContext(attempt, undefined), { scope: "Use only the available submitted evidence; full task context unavailable." });
 });
+
+// Conversation context: server-authoritative script slice per learner turn.
+const convScenarioInput = {
+  ...base,
+  tasks: [{
+    kind: "conversation", title: "模拟会议",
+    roles: [{ key: "frontend", label: "前端" }, { key: "qa", label: "测试" }],
+    turns: [
+      { kind: "counterpart", role: "frontend", en: "When is the freeze?", zh: "何时冻结？", intent: "问日期" },
+      { kind: "learner", brief: "Commit to week 1.", timeLimitSec: 45, focus: ["日期承诺"] },
+      { kind: "counterpart", role: "qa", en: "How do we test it?", zh: "怎么测？", intent: "问可测性" },
+      { kind: "learner", brief: "Explain staging drills.", timeLimitSec: 30, focus: ["演练"] },
+    ],
+  }],
+};
+
+test("conversation context slices history up to the learner turn", async () => {
+  const scenario = await parseScenario(convScenarioInput);
+  const ctx = workplaceReviewContext(scenario, 0, 3);
+  assert.equal(ctx.taskKind, "conversation");
+  assert.equal(ctx.conversation.learnerTurn.index, 3);
+  assert.equal(ctx.conversation.learnerTurn.brief, "Explain staging drills.");
+  assert.equal(ctx.conversation.history.length, 3); // turns 0,1,2 — not the turn under review
+  assert.equal(ctx.conversation.history[2].role, "qa");
+  assert.equal(ctx.conversation.roles.length, 2);
+  assert.equal(ctx.timeLimitSec, 30);
+});
+
+test("conversation context fails closed without a learner turn index", async () => {
+  const scenario = await parseScenario(convScenarioInput);
+  assert.throws(() => workplaceReviewContext(scenario, 0), /turn_required/);
+  assert.throws(() => workplaceReviewContext(scenario, 0, 0), /turn_not_learner/); // counterpart turn
+  assert.throws(() => workplaceReviewContext(scenario, 0, 99), /turn_not_learner/);
+});

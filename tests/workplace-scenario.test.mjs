@@ -117,3 +117,52 @@ test("surface and role-lens guards", () => {
   assert.equal(isRoleLens("pm"), true);
   assert.equal(isRoleLens("ceo"), false);
 });
+
+// Conversation simulation contract (owner request 2026-11-30).
+function convTask(overrides = {}) {
+  return {
+    kind: "conversation", title: "模拟会议",
+    roles: [{ key: "frontend", label: "前端" }, { key: "qa", label: "测试" }],
+    turns: [
+      { kind: "counterpart", role: "frontend", en: "When is the freeze?", zh: "何时冻结？", intent: "问日期" },
+      { kind: "learner", brief: "Commit to week 1.", timeLimitSec: 45, focus: ["日期承诺"] },
+      { kind: "counterpart", role: "qa", en: "How do we test it?", zh: "怎么测？", intent: "问可测性" },
+      { kind: "learner", brief: "Explain staging drills.", timeLimitSec: 30, focus: ["演练"] },
+    ],
+    ...overrides,
+  };
+}
+
+test("conversation task parses with a multi-role scripted cast", async () => {
+  const s = await parseScenario(validInput({ tasks: [convTask()] }));
+  const t = s.tasks[0];
+  assert.equal(t.kind, "conversation");
+  assert.equal(t.roles.length, 2);
+  assert.equal(t.turns.filter(x => x.kind === "learner").length, 2);
+});
+
+test("conversation rejects single-role, learner-first, over-long, and off-cast scripts", async () => {
+  const single = convTask({ turns: [
+    { kind: "counterpart", role: "frontend", en: "When?", zh: "何时？", intent: "问" },
+    { kind: "learner", brief: "Week 1.", timeLimitSec: 30, focus: ["日期"] },
+    { kind: "counterpart", role: "frontend", en: "Sure?", zh: "确定？", intent: "追问" },
+  ]});
+  await assert.rejects(() => parseScenario(validInput({ tasks: [single] })));
+  const learnerFirst = convTask({ turns: [
+    { kind: "learner", brief: "Open.", timeLimitSec: 30, focus: ["开场"] },
+    ...convTask().turns.slice(1),
+  ]});
+  await assert.rejects(() => parseScenario(validInput({ tasks: [learnerFirst] })));
+  const tooMany = convTask({ turns: [
+    ...convTask().turns,
+    { kind: "counterpart", role: "qa", en: "More?", zh: "还有？", intent: "追问" },
+    { kind: "learner", brief: "More.", timeLimitSec: 30, focus: ["x"] },
+    { kind: "counterpart", role: "frontend", en: "More?", zh: "还有？", intent: "追问" },
+    { kind: "learner", brief: "More.", timeLimitSec: 30, focus: ["x"] },
+    { kind: "counterpart", role: "qa", en: "More?", zh: "还有？", intent: "追问" },
+    { kind: "learner", brief: "More.", timeLimitSec: 30, focus: ["x"] },
+  ]});
+  await assert.rejects(() => parseScenario(validInput({ tasks: [tooMany] })));
+  const offCast = convTask({ turns: convTask().turns.map(x => x.kind === "counterpart" ? { ...x, role: "ceo" } : x) });
+  await assert.rejects(() => parseScenario(validInput({ tasks: [offCast] })));
+});

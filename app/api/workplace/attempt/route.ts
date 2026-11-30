@@ -26,6 +26,8 @@ const bodySpec = z.strictObject({
   scenarioId: z.string().trim().min(1).max(120),
   scenarioVersion: z.string().trim().min(1).max(40),
   taskIndex: z.number().int().min(0).max(5),
+  // Conversation simulation: which learner turn of the script this attempt is.
+  turnIndex: z.number().int().min(0).max(11).optional(),
   response: z.string().max(20000).optional(),
   recordingId: z.string().trim().min(1).max(200).optional(),
 });
@@ -68,7 +70,12 @@ export async function POST(request: Request) {
   const task = scenario.tasks[input.taskIndex];
   if (!task) return json({ error: "task_index_out_of_range" }, 422);
 
-  const isSpoken = task.kind === "spoken-turn";
+  const isConversation = task.kind === "conversation";
+  if (isConversation) {
+    if (input.turnIndex === undefined) return json({ error: "turn_required" }, 422);
+    if (task.turns[input.turnIndex]?.kind !== "learner") return json({ error: "turn_not_learner" }, 422);
+  } else if (input.turnIndex !== undefined) return json({ error: "turn_not_applicable" }, 422);
+  const isSpoken = task.kind === "spoken-turn" || isConversation;
   if (isSpoken && !input.recordingId) return json({ error: "recording_required" }, 422);
   if (!isSpoken && !input.response) return json({ error: "response_required" }, 422);
 
@@ -83,6 +90,8 @@ export async function POST(request: Request) {
     const m = object.customMetadata;
     if (m?.purpose !== "workplace" || m?.scenarioId !== scenario.id)
       return json({ error: "recording_scenario_mismatch" }, 422);
+    if (isConversation && m?.turnIndex !== String(input.turnIndex))
+      return json({ error: "recording_turn_mismatch" }, 422);
     if (m?.digest && /^[0-9a-f]{64}$/.test(m.digest) && Number.isSafeInteger(object.size) && object.size > 0)
       recording = { sha256: m.digest, bytes: object.size };
   }
@@ -103,14 +112,14 @@ export async function POST(request: Request) {
     title: scenario.id,
     kind: (task.kind === "clarify-mcq" ? "objective" : "subjective") as "objective" | "subjective",
     response: input.response ?? "",
-    conditions: JSON.stringify({ scenarioId: scenario.id, scenarioVersion: scenario.version, taskIndex: input.taskIndex }),
+    conditions: JSON.stringify({ scenarioId: scenario.id, scenarioVersion: scenario.version, taskIndex: input.taskIndex, ...(input.turnIndex !== undefined ? { turnIndex: input.turnIndex } : {}) }),
     evidence: input.response ?? "",
     ...(input.recordingId && { recordingId: input.recordingId }),
   };
 
   // Merge ONLY the workplace namespace; preserve all IELTS progress fields.
   const mergedState = { ...(prior?.state as Record<string, unknown> ?? {}), workplace: input.workplace };
-  const context = workplaceReviewContext(scenario, input.taskIndex);
+  const context = workplaceReviewContext(scenario, input.taskIndex, input.turnIndex);
 
   const result = await submitReview(user.userId, input.submissionKey, requestHash, input.revision, mergedState, {
     sourceId: attemptId,

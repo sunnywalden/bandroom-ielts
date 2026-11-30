@@ -73,7 +73,7 @@ class ValidatedFeedback:
 def load_prompt(name: str) -> str:
     """Load a versioned prompt file from ``runner/prompts``."""
     if name not in {"text_rubric", "speaking_rubric", "grounded_audio", "writing_cards", "writing_delta", "writing_recheck",
-                    "workplace_text_rubric", "workplace_speaking_rubric"}:
+                    "workplace_text_rubric", "workplace_speaking_rubric", "workplace_conversation_rubric"}:
         raise KeyError(f"unknown prompt: {name}")
     return (PROMPTS_DIR / f"{name}.txt").read_text(encoding="utf-8").strip()
 
@@ -88,12 +88,16 @@ def system_prompt(track: str) -> str:
 # --- V2 workplace track -----------------------------------------------------
 # The workplace track is the second functional track. It reuses the review
 # pipeline but selects a task-success rubric (never IELTS band) by context_kind.
-def rubric_name(track: str, context_kind: str | None) -> str:
+def rubric_name(track: str, context_kind: str | None, task_kind: str | None = None) -> str:
     """Pure rubric selection. IELTS ('ielts'/None) keeps the legacy prompts
-    byte-for-byte; 'workplace' selects the workplace rubric for the track."""
+    byte-for-byte; 'workplace' selects the workplace rubric for the track.
+    A workplace conversation turn (scripted multi-role simulation) selects the
+    conversation rubric, which adds the simulation-honesty section."""
     if track not in {"text", "audio"}:
         raise ValueError(f"unknown track: {track}")
     if context_kind == "workplace":
+        if track == "audio" and task_kind == "conversation":
+            return "workplace_conversation_rubric"
         return "workplace_text_rubric" if track == "text" else "workplace_speaking_rubric"
     return "text_rubric" if track == "text" else "speaking_rubric"
 
@@ -103,7 +107,8 @@ def system_prompt_for(snapshot: Mapping[str, Any], track: str) -> str:
     snapshot so the IELTS path is unchanged and workplace gets its own rubric."""
     context = snapshot.get("context") or {}
     context_kind = context.get("contextKind") if isinstance(context, Mapping) else None
-    return f"{load_prompt(rubric_name(track, context_kind))}\n\nPrompt version: {PROMPT_VERSION}"
+    task_kind = context.get("taskKind") if isinstance(context, Mapping) else None
+    return f"{load_prompt(rubric_name(track, context_kind, task_kind))}\n\nPrompt version: {PROMPT_VERSION}"
 
 
 # Mirrors lib/workplace/content-rules.ts. Workplace feedback may never map to a

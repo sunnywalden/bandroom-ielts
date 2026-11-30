@@ -5,7 +5,7 @@
 // runner reads contextKind to select the workplace rubric; successCriteria and
 // rubricRef come from the published scenario (server-authoritative), never from
 // the client submission.
-import type { WorkplaceScenario, WorkplaceTask } from "./scenario";
+import type { ConversationTurn, WorkplaceScenario, WorkplaceTask } from "./scenario";
 
 export type WorkplaceReviewContext = {
   contextKind: "workplace";
@@ -26,9 +26,18 @@ export type WorkplaceReviewContext = {
   prompt?: string;
   choices?: [string, string, string];
   correctChoice?: { index: number; letter: string; text: string };
+  // Conversation simulation: the authored script slice up to (not including)
+  // the learner turn under review, plus that turn's brief. Counterpart lines
+  // are SIMULATION context for the rubric — never observations of real people.
+  conversation?: {
+    title: string;
+    roles: { key: string; label: string }[];
+    history: ConversationTurn[];
+    learnerTurn: { index: number; brief: string; timeLimitSec: number; focus: string[] };
+  };
 };
 
-export function workplaceReviewContext(scenario: WorkplaceScenario, taskIndex: number): WorkplaceReviewContext {
+export function workplaceReviewContext(scenario: WorkplaceScenario, taskIndex: number, turnIndex?: number): WorkplaceReviewContext {
   const task = scenario.tasks[taskIndex];
   if (!task) throw new Error("workplace_task_index_out_of_range");
   const base = {
@@ -42,6 +51,22 @@ export function workplaceReviewContext(scenario: WorkplaceScenario, taskIndex: n
     registerLadders: scenario.registerLadders,
     taskKind: task.kind,
   };
+  if (task.kind === "conversation") {
+    if (turnIndex === undefined || !Number.isInteger(turnIndex)) throw new Error("workplace_conversation_turn_required");
+    const turn = task.turns[turnIndex];
+    if (!turn || turn.kind !== "learner") throw new Error("workplace_conversation_turn_not_learner");
+    return {
+      ...base,
+      taskBrief: turn.brief,
+      timeLimitSec: turn.timeLimitSec,
+      conversation: {
+        title: task.title,
+        roles: task.roles,
+        history: task.turns.slice(0, turnIndex),
+        learnerTurn: { index: turnIndex, brief: turn.brief, timeLimitSec: turn.timeLimitSec, focus: turn.focus },
+      },
+    };
+  }
   if (task.kind === "spoken-turn") {
     return { ...base, taskBrief: task.brief, timeLimitSec: task.timeLimitSec };
   }

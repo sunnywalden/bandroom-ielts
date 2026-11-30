@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const standupFrontend: ScenarioInput = {
   id: "standup-frontend",
-  version: "v1",
+  version: "v2",
   surface: "standup",
   roleLens: "frontend",
   situation: {
@@ -42,6 +42,40 @@ export const standupFrontend: ScenarioInput = {
       brief: "Write the same update as an async standup note for the channel: three labelled lines (done / next / blocked+ask), no implementation detail.",
       wordRange: [40, 80],
       structureHints: ["Done", "Next", "Blocked + ask + deadline"],
+    },
+    {
+      kind: "conversation",
+      title: "站会追问：阻塞与请求",
+      roles: [
+        { key: "backend", label: "后端工程师" },
+        { key: "pm", label: "项目经理" },
+      ],
+      turns: [
+        {
+          kind: "counterpart", role: "backend",
+          en: "You said you're blocked on the schema — which fields exactly? I can freeze those today.",
+          zh: "你说被 schema 阻塞——具体哪几个字段？我今天就能冻。",
+          intent: "把模糊阻塞追问成具体字段",
+        },
+        {
+          kind: "learner",
+          brief: "Name the exact unfrozen fields, the mock you need, and the 3pm deadline.",
+          timeLimitSec: 30,
+          focus: ["具体字段", "mock 请求", "3pm 截止"],
+        },
+        {
+          kind: "counterpart", role: "pm",
+          en: "If the schema slips, does the checkout milestone slip? Give me options, not just problems.",
+          zh: "schema 延的话，结算页里程碑会延吗？给我选项，别只抛问题。",
+          intent: "升级风险并要求带选项",
+        },
+        {
+          kind: "learner",
+          brief: "State the impact and two options (mock-first vs re-sequence) with your recommendation.",
+          timeLimitSec: 45,
+          focus: ["影响讲清", "两个选项", "推荐与理由"],
+        },
+      ],
     },
   ],
   successCriteria: [
