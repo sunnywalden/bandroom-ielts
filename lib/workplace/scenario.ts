@@ -19,6 +19,9 @@ export const SURFACES = [
   "requirement-clarify", "triage",
   // Per-project lifecycle events every role attends (owner decision 2026-11-30).
   "kickoff",
+  // Recurring dev-cycle reviews & meetings (owner direction 2026-11-30):
+  // case review per feature, weekly team sync, sprint/project retro.
+  "test-case-review", "weekly-sync", "retro",
   // Secondary / low-frequency (deferred; interview is NOT day-to-day).
   "demo", "interview", "postmortem", "design-critique",
 ] as const;

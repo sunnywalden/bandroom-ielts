@@ -23,7 +23,7 @@ registerHooks({
 const { workplaceContent } = await import("../lib/workplace/content/index.ts");
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
 
-test("registry ships the M1+M2 lifecycle matrix (25 packs)", () => {
+test("registry ships the M1+M2 lifecycle matrix (31 packs)", () => {
   const ids = workplaceContent.map(s => s.id).sort();
   assert.deepEqual(ids, [
     "async-message-devops", "async-message-project-manager",
@@ -32,8 +32,11 @@ test("registry ships the M1+M2 lifecycle matrix (25 packs)", () => {
     "kickoff-backend", "kickoff-devops", "kickoff-frontend", "kickoff-fullstack", "kickoff-qa",
     "postmortem-backend", "postmortem-devops",
     "requirement-clarify-fullstack", "requirement-clarify-product-manager", "requirement-clarify-qa",
+    "retro-project-manager", "retro-qa",
     "standup-backend", "standup-devops", "standup-frontend", "standup-fullstack",
-    "standup-product-manager", "standup-project-manager", "standup-qa", "triage-qa",
+    "standup-product-manager", "standup-project-manager", "standup-qa",
+    "test-case-review-backend", "test-case-review-qa", "triage-qa",
+    "weekly-sync-fullstack", "weekly-sync-project-manager",
   ]);
 });
 
@@ -47,8 +50,9 @@ test("seven switchable roles each carry at least two packs", () => {
 
 test("content covers the product-development lifecycle surfaces", () => {
   const lifecycle = [
-    "kickoff", "requirement-clarify", "design-critique", "standup", "code-review",
-    "debug-help", "triage", "async-message", "demo", "postmortem",
+    "kickoff", "requirement-clarify", "design-critique", "test-case-review",
+    "standup", "weekly-sync", "code-review", "debug-help", "triage",
+    "async-message", "demo", "postmortem", "retro",
   ];
   const surfaces = new Set(workplaceContent.map(s => s.surface));
   for (const surface of lifecycle) assert.ok(surfaces.has(surface), surface);
@@ -99,6 +103,18 @@ test("kickoff covers the five engineering lenses, each with a spoken proposal tu
 test("standup covers all seven switchable roles", () => {
   const roles = workplaceContent.filter(s => s.surface === "standup").map(s => s.roleLens).sort();
   assert.deepEqual(roles, ["backend", "devops", "frontend", "fullstack", "product-manager", "project-manager", "qa"]);
+});
+
+test("dev-cycle meeting surfaces each ship two complementary lenses", () => {
+  const pairs = {
+    "test-case-review": ["backend", "qa"], // dev补内部路径 + QA主持覆盖
+    "weekly-sync": ["fullstack", "project-manager"], // 工作流汇报 + 项目状态
+    "retro": ["project-manager", "qa"], // 主持闭环 + 质量视角贡献
+  };
+  for (const [surface, lenses] of Object.entries(pairs)) {
+    const got = workplaceContent.filter(s => s.surface === surface).map(s => s.roleLens).sort();
+    assert.deepEqual(got, lenses, surface);
+  }
 });
 
 test("each scenario's register ladders have all three rungs", () => {
