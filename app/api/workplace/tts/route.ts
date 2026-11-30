@@ -1,0 +1,94 @@
+import { env } from "cloudflare:workers";
+import { requireUserScope } from "@/lib/route-guard";
+import { requireWorkplace } from "@/lib/workplace/entitlement";
+import { readScenario } from "@/lib/workplace/catalog";
+import { recordModelCall, QuotaError, quotaEnabled, quotaResponse } from "@/lib/quota";
+import { consentGate, crossOrigin, json, limitedBody } from "../../shared";
+
+export const dynamic = "force-dynamic";
+
+// V2 meeting simulation — TTS playback of scripted participant turns.
+// The client sends ONLY {scenarioId, scenarioVersion, taskIndex, turnIndex};
+// the server reads the published say turn and synthesizes ITS text with the
+// role's voice — clients cannot inject arbitrary text (cost/abuse guard).
+// Content-addressed R2 cache (model+voice+text) makes repeated lines free.
+// Synthesis counts against the daily model-call quota; cache hits do not.
+// Any failure is fail-safe (503) — the UI falls back to the always-visible text.
+const TTS_MODEL = "qwen3-tts-flash";
+const TTS_URL = "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation";
+const DEFAULT_VOICE = "Cherry"; // production-verified voice; fallback for any invalid role voice
+
+type TtsEnv = { BUCKET?: R2Bucket; DASHSCOPE_API_KEY?: string; DB?: unknown; BANDROOM_QUOTA_GATE?: string };
+
+function ttsKey(sha: string) { return `workplace-tts/${sha}`; }
+async function sha256Hex(text: string) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), x => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function synthesize(text: string, voice: string, key: string): Promise<string | null> {
+  const res = await fetch(TTS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model: TTS_MODEL, input: { text, voice } }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) return null;
+  const payload = await res.json().catch(() => null) as { output?: { audio?: { url?: string } } } | null;
+  return payload?.output?.audio?.url ?? null;
+}
+
+export async function POST(request: Request) {
+  if (crossOrigin(request)) return json({ error: "invalid_origin" }, 403);
+  const auth = await requireUserScope({ write: true });
+  if (auth instanceof Response) return auth;
+  const user = auth.user;
+  if (request.headers.get("X-Bandroom-Account") !== user.userId) return json({ error: "refresh_account" }, 428);
+  const denied = await requireWorkplace(user.userId);
+  if (denied) return denied;
+  const consentDenied = await consentGate(user.userId);
+  if (consentDenied) return consentDenied;
+  const e = env as unknown as TtsEnv;
+  if (!e.BUCKET) return json({ error: "recordings_unavailable" }, 503);
+
+  const body = await limitedBody(request, 4096);
+  if (body instanceof Response) return body;
+  let input: { scenarioId?: string; scenarioVersion?: string; taskIndex?: number; turnIndex?: number };
+  try { input = JSON.parse(new TextDecoder().decode(body)); } catch { return json({ error: "invalid_request" }, 400); }
+  const scenarioId = typeof input.scenarioId === "string" ? input.scenarioId.trim() : "";
+  const taskIndex = input.taskIndex, turnIndex = input.turnIndex;
+  if (!scenarioId || scenarioId.length > 120 || !Number.isInteger(taskIndex) || !Number.isInteger(turnIndex)
+    || (taskIndex as number) < 0 || (taskIndex as number) > 5 || (turnIndex as number) < 0 || (turnIndex as number) > 15)
+    return json({ error: "invalid_request" }, 400);
+
+  const scenario = await readScenario(user.userId, scenarioId, input.scenarioVersion);
+  if (!scenario) return json({ error: "scenario_not_found" }, 404);
+  const task = scenario.tasks[taskIndex as number];
+  if (task?.kind !== "meeting") return json({ error: "task_not_meeting" }, 422);
+  const turn = task.turns[turnIndex as number];
+  if (turn?.kind !== "say") return json({ error: "turn_not_say" }, 422);
+
+  const voice = task.roles.find(r => r.key === turn.role)?.voice || DEFAULT_VOICE;
+  const sha = await sha256Hex(`${TTS_MODEL}|${voice}|${turn.en}`);
+  const key = ttsKey(sha);
+  const cached = await e.BUCKET.get(key);
+  if (cached) return new Response(cached.body, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400" } });
+
+  if (!e.DASHSCOPE_API_KEY) return json({ error: "tts_unavailable" }, 503);
+  if (e.DB && quotaEnabled(e)) {
+    try { await recordModelCall(e.DB as never, user.userId); }
+    catch (error) { if (error instanceof QuotaError) return quotaResponse(error); throw error; }
+  }
+  try {
+    let url = await synthesize(turn.en, voice, e.DASHSCOPE_API_KEY);
+    if (!url && voice !== DEFAULT_VOICE) url = await synthesize(turn.en, DEFAULT_VOICE, e.DASHSCOPE_API_KEY);
+    if (!url) return json({ error: "tts_unavailable" }, 503);
+    const audioRes = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!audioRes.ok) return json({ error: "tts_unavailable" }, 503);
+    const bytes = new Uint8Array(await audioRes.arrayBuffer());
+    if (bytes.byteLength === 0) return json({ error: "tts_unavailable" }, 503);
+    await e.BUCKET.put(key, bytes, { httpMetadata: { contentType: "audio/mpeg" }, customMetadata: { purpose: "workplace-tts", model: TTS_MODEL, voice, sha } });
+    return new Response(bytes, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400" } });
+  } catch {
+    return json({ error: "tts_unavailable" }, 503);
+  }
+}
