@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const kickoffBackend: ScenarioInput = {
   id: "kickoff-backend",
-  version: "v1",
+  version: "v2",
   surface: "kickoff",
   roleLens: "backend",
   situation: {
@@ -46,6 +46,53 @@ export const kickoffBackend: ScenarioInput = {
       ],
       answer: 1,
       why: "契约是跨团队计划的锚：冻结日决定前端 mock 联调与 QA 用例设计的起点，晚冻结 = 下游返工。其余选项误解契约作用。",
+    },
+    {
+      kind: "conversation",
+      title: "动员会交锋：契约冻结与迁移窗口",
+      roles: [
+        { key: "frontend-lead", label: "前端负责人" },
+        { key: "qa-lead", label: "测试负责人" },
+        { key: "pm", label: "项目经理" },
+      ],
+      turns: [
+        {
+          kind: "counterpart", role: "frontend-lead",
+          en: "We can't start wiring until the contract is frozen. When exactly do we get mocks?",
+          zh: "契约不冻结我们没法接线。mock 到底什么时候给？",
+          intent: "逼问契约冻结的具体日期",
+        },
+        {
+          kind: "learner",
+          brief: "Commit to the week-1 freeze and mocks, and tie the date to frontend's start.",
+          timeLimitSec: 45,
+          focus: ["contract-first 顺序", "冻结日承诺", "关联前端起点"],
+        },
+        {
+          kind: "counterpart", role: "qa-lead",
+          en: "A two-minute table lock on migration day worries me. How do we test around it?",
+          zh: "迁移当天锁表两分钟，我不放心。这怎么测？",
+          intent: "质询迁移风险的可测性",
+        },
+        {
+          kind: "learner",
+          brief: "Present the two-step migration, the off-peak window, and what QA can drive in staging.",
+          timeLimitSec: 45,
+          focus: ["两步迁移", "低峰窗口", "staging 可驱动"],
+        },
+        {
+          kind: "counterpart", role: "pm",
+          en: "Both dates affect my milestones. Can we lock them today, in this room?",
+          zh: "这两个日期都影响我的里程碑。今天能当场定下来吗？",
+          intent: "求当场共识而非会后扯皮",
+        },
+        {
+          kind: "learner",
+          brief: "Lock the freeze date and migration window today; restate the no-breaking commitment.",
+          timeLimitSec: 30,
+          focus: ["当场定日期", "兼容承诺"],
+        },
+      ],
     },
   ],
   successCriteria: [

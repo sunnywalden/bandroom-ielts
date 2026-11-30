@@ -94,3 +94,31 @@ def test_honest_cited_feedback_passes():
 
 def test_empty_response_passes():
     assert workplace_violation("Add a blocker.", "general advice", "") is None
+
+
+def test_rubric_name_selects_conversation_for_workplace_audio():
+    assert rubric_name("audio", "workplace", "conversation") == "workplace_conversation_rubric"
+    # spoken-turn and written workplace tasks keep their existing rubrics
+    assert rubric_name("audio", "workplace", "spoken-turn") == "workplace_speaking_rubric"
+    assert rubric_name("audio", "workplace") == "workplace_speaking_rubric"
+    assert rubric_name("text", "workplace", "conversation") == "workplace_text_rubric"
+    # IELTS selection is untouched by the new parameter
+    assert rubric_name("audio", None, "conversation") == "speaking_rubric"
+    assert rubric_name("audio", "ielts", "conversation") == "speaking_rubric"
+
+
+def test_conversation_prompt_loads_with_simulation_honesty():
+    prompt = load_prompt("workplace_conversation_rubric")
+    assert "SIMULATED multi-role meeting" in prompt
+    assert "NOT observations of real people" in prompt
+    assert "NEVER claim the learner convinced" in prompt
+    assert "T2 phoneme assertions are RETIRED" in prompt
+
+
+def test_system_prompt_for_conversation_snapshot():
+    snapshot = {"context": {"contextKind": "workplace", "taskKind": "conversation"}}
+    prompt = system_prompt_for(snapshot, "audio")
+    assert "SIMULATION CONTEXT" in prompt
+    # non-conversation workplace snapshot keeps the speaking rubric
+    plain = {"context": {"contextKind": "workplace", "taskKind": "spoken-turn"}}
+    assert "SIMULATION CONTEXT" not in system_prompt_for(plain, "audio")

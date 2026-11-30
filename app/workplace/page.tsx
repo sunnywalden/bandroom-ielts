@@ -67,6 +67,9 @@ export default function Workplace() {
   const [uploadError, setUploadError] = useState('');
   const [micMode, setMicMode] = useState<MicMode>('idle');
   const stopRequestRef = useRef<(() => void) | null>(null);
+  // Conversation simulation: cursor over script turns + per-turn feedback.
+  const [convCursor, setConvCursor] = useState(0);
+  const [convFeedback, setConvFeedback] = useState<{ turnIndex: number; feedback: string; evidence: string }[]>([]);
 
   const load = useCallback(async () => {
     setError('');
@@ -74,7 +77,15 @@ export default function Workplace() {
     if (state.response.ok) { setAccount(state.data.account); revision.current = state.data.revision ?? 0; }
     const cat = await requestJSON<{ scenarios: WorkplaceScenario[]; error?: string }>('/api/workplace/catalog');
     if (cat.response.status === 403) { setLocked(true); setLoaded(true); return; }
-    if (cat.response.ok) setScenarios(cat.data.scenarios ?? []);
+    if (cat.response.ok) {
+      // Published (id,version) rows are immutable; show the latest version per id.
+      const byId = new Map<string, WorkplaceScenario>();
+      for (const s of cat.data.scenarios ?? []) {
+        const cur = byId.get(s.id);
+        if (!cur || s.version.localeCompare(cur.version, undefined, { numeric: true }) > 0) byId.set(s.id, s);
+      }
+      setScenarios([...byId.values()]);
+    }
     else setError(cat.data?.error ?? 'catalog_load_failed');
     setLoaded(true);
   }, []);
@@ -97,15 +108,42 @@ export default function Workplace() {
 
   const uploadTake = useCallback((blob: Blob) => {
     if (!selected) return;
+    const t = selected.tasks[taskIndex];
     setRecordingId(''); setUploadError(''); setUploading(true);
-    uploadWorkplaceTake(blob, account, selected.id)
+    uploadWorkplaceTake(blob, account, selected.id, t?.kind === 'conversation' ? convCursor : undefined)
       .then(id => { setRecordingId(id); setUploading(false); })
       .catch(e => { setUploadError(e instanceof Error ? e.message : String(e)); setUploading(false); });
-  }, [selected, account]);
+  }, [selected, taskIndex, convCursor, account]);
+
+  // Conversation polling: on feedback, bank the turn result and advance the
+  // script cursor to the next learner turn; after the last turn, show summary.
+  const pollConv = useCallback((id: string, turnIdx: number) => {
+    const tick = async () => {
+      const res = await requestJSON<{ state: string; feedback: Feedback[] }>(`/api/workplace/feedback?attemptId=${encodeURIComponent(id)}`);
+      if (res.response.ok) {
+        setTaskState(res.data.state);
+        if (res.data.feedback?.length) {
+          const f = res.data.feedback[0];
+          setConvFeedback(prev => [...prev, { turnIndex: turnIdx, feedback: f.feedback, evidence: f.evidence }]);
+          const t = selected?.tasks[taskIndex];
+          resetVoice();
+          const next = t?.kind === 'conversation' ? t.turns.findIndex((x, i) => i > turnIdx && x.kind === 'learner') : -1;
+          if (next >= 0) { setConvCursor(next); setTaskState(''); setAttemptId(''); }
+          else setView('feedback');
+          return;
+        }
+        if (res.data.state === 'needs_attention' || res.data.state === 'failed') return;
+      }
+      pollRef.current = setTimeout(tick, 2500);
+    };
+    void tick();
+  }, [selected, taskIndex, resetVoice]);
 
   const submit = useCallback(async () => {
     if (!selected) return;
-    const isSpoken = selected.tasks[taskIndex]?.kind === 'spoken-turn';
+    const t = selected.tasks[taskIndex];
+    const isConversation = t?.kind === 'conversation';
+    const isSpoken = t?.kind === 'spoken-turn' || isConversation;
     if (isSpoken && !recordingId) return;
     setBusy(true); setError('');
     const submissionKey = crypto.randomUUID();
@@ -115,6 +153,7 @@ export default function Workplace() {
       submissionKey, scenarioId: selected.id, scenarioVersion: selected.version, taskIndex,
       response: isSpoken ? '' : response,
       ...(isSpoken ? { recordingId } : {}),
+      ...(isConversation ? { turnIndex: convCursor } : {}),
     };
     const res = await requestJSON<{ attemptId: string; revision: number; error?: string }>('/api/workplace/attempt', {
       method: 'POST',
@@ -124,13 +163,18 @@ export default function Workplace() {
     setBusy(false);
     if (res.response.ok) {
       revision.current = res.data.revision;
-      setAttemptId(res.data.attemptId); setTaskState('queued'); setView('feedback'); setFeedback([]);
-      poll(res.data.attemptId);
+      setAttemptId(res.data.attemptId); setTaskState('queued'); setFeedback([]);
+      if (isConversation) pollConv(res.data.attemptId, convCursor);
+      else { setView('feedback'); poll(res.data.attemptId); }
     } else setError(res.data?.error ?? 'submit_failed');
-  }, [selected, taskIndex, response, recordingId, account, poll]);
+  }, [selected, taskIndex, response, recordingId, convCursor, account, poll, pollConv]);
 
   const startTask = (i: number) => {
-    setTaskIndex(i); setResponse(''); resetVoice(); setView('practice');
+    const t = selected?.tasks[i];
+    setTaskIndex(i); setResponse(''); resetVoice();
+    setConvFeedback([]);
+    setConvCursor(t?.kind === 'conversation' ? Math.max(0, t.turns.findIndex(x => x.kind === 'learner')) : 0);
+    setView('practice');
   };
 
   const openScenario = (s: WorkplaceScenario) => {
@@ -210,7 +254,9 @@ export default function Workplace() {
               ? <button key={i} className="btn" onClick={() => startTask(i)}>✍️ 写：{t.genre}</button>
               : t.kind === 'spoken-turn'
                 ? <button key={i} className="btn" onClick={() => startTask(i)}>🎙 说 · 录音排练（{t.timeLimitSec}s）</button>
-                : <button key={i} className="btn ghost" disabled>🎙 对话模拟（即将开通）</button>)}
+                : t.kind === 'conversation'
+                  ? <button key={i} className="btn" onClick={() => startTask(i)}>🎭 对话模拟 · {t.title}</button>
+                  : null)}
           </div>
         </div>
       </>}
@@ -226,24 +272,45 @@ export default function Workplace() {
             <div className="template"><b>结构脚手架：</b>{task.structureHints.join(' → ')} · 目标 {task.wordRange[0]}–{task.wordRange[1]} 词</div>
             <textarea value={response} onChange={e => setResponse(e.target.value)} placeholder={task.brief} />
           </>}
-          {task.kind === 'spoken-turn' && <>
-            <p className="label">口语回合 · 限时 {task.timeLimitSec} 秒</p>
-            <div className="template"><b>任务：</b>{task.brief}</div>
-            <SessionRecorder limit={task.timeLimitSec} clip={take} disabled={busy || uploading}
-              heading="录下你的回合" stopRequestRef={stopRequestRef}
-              onClip={blob => { setTake(blob); uploadTake(blob); }}
-              onActive={setMicMode}
-              onDiscard={() => { setTake(null); setRecordingId(''); setUploadError(''); }} />
-            {uploading && <p className="note">录音上传中…</p>}
-            {uploadError && <p className="note">上传失败：{uploadError}
-              <button className="btn ghost" onClick={() => take && uploadTake(take)}>重试上传</button></p>}
-            {recordingId && !uploading && <p className="note">录音已就绪 ✓（{recordingId.slice(0, 8)}…）</p>}
-          </>}
+          {(task.kind === 'spoken-turn' || task.kind === 'conversation') && (() => {
+            const turn = task.kind === 'conversation' ? task.turns[convCursor] : null;
+            const limit = turn?.kind === 'learner' ? turn.timeLimitSec : task.kind === 'spoken-turn' ? task.timeLimitSec : 30;
+            const brief = turn?.kind === 'learner' ? turn.brief : task.kind === 'spoken-turn' ? task.brief : '';
+            return <>
+              {task.kind === 'conversation' && <>
+                <p className="label">🎭 {task.title} · 多角色模拟</p>
+                <div className="note">ⓘ 对手台词为剧本模拟（非真实同事反应）；反馈只评估你自己的输出。</div>
+                <div className="conv">
+                  {task.turns.slice(0, convCursor + 1).map((x, i) => x.kind === 'counterpart'
+                    ? <div className="conv-bubble" key={i}>
+                        <span className="conv-role"><span className="sim-badge">模拟</span>{task.roles.find(r => r.key === x.role)?.label ?? x.role}</span>
+                        <span className="conv-en">{x.en}</span>
+                        <span className="conv-zh">{x.zh}</span>
+                      </div>
+                    : i < convCursor
+                      ? <div className="conv-mine" key={i}>🎙 你的回合 {convFeedback.filter(f => f.turnIndex === i).length ? '✓ 已评审' : ''}</div>
+                      : null)}
+                </div>
+              </>}
+              <p className="label">{task.kind === 'conversation' ? `你的回合 · 限时 ${limit} 秒` : `口语回合 · 限时 ${limit} 秒`}</p>
+              <div className="template"><b>任务：</b>{brief}{turn?.kind === 'learner' && <> · 焦点：{turn.focus.join(' / ')}</>}</div>
+              <SessionRecorder limit={limit} clip={take} disabled={busy || uploading}
+                heading="录下你的回合" stopRequestRef={stopRequestRef}
+                onClip={blob => { setTake(blob); uploadTake(blob); }}
+                onActive={setMicMode}
+                onDiscard={() => { setTake(null); setRecordingId(''); setUploadError(''); }} />
+              {uploading && <p className="note">录音上传中…</p>}
+              {uploadError && <p className="note">上传失败：{uploadError}
+                <button className="btn ghost" onClick={() => take && uploadTake(take)}>重试上传</button></p>}
+              {recordingId && !uploading && <p className="note">录音已就绪 ✓（{recordingId.slice(0, 8)}…）</p>}
+              {task.kind === 'conversation' && taskState === 'queued' && <p className="note">教练正在评审本回合…</p>}
+            </>;
+          })()}
           {error && <p className="note">错误：{error}</p>}
           <div className="btnrow">
             <button className="btn"
-              disabled={busy || uploading || micMode === 'recording' || (task.kind === 'spoken-turn' ? !recordingId : !response.trim())}
-              onClick={submit}>{busy ? '提交中…' : task.kind === 'spoken-turn' ? '提交录音并获取反馈 →' : '提交并获取反馈 →'}</button>
+              disabled={busy || uploading || micMode === 'recording' || (task.kind === 'spoken-turn' || task.kind === 'conversation' ? !recordingId : !response.trim())}
+              onClick={submit}>{busy ? '提交中…' : task.kind === 'written-artifact' ? '提交并获取反馈 →' : '提交录音并获取反馈 →'}</button>
             <button className="btn ghost" onClick={() => setView('scenario')}>返回场景</button>
           </div>
         </div>
@@ -253,7 +320,15 @@ export default function Workplace() {
         <h1>反馈 · {selected ? SURFACE_ZH[selected.surface] : ''}</h1>
         <p className="sub">任务型维度 · 引用你的原文 · 无 band · 无虚假发音分数</p>
         <p className="state">任务状态：{taskState || 'queued'}{attemptId && <> · attempt {attemptId.slice(0, 12)}…</>}</p>
-        {feedback.length === 0 && <p className="note">教练正在评审（runner 经 /mcp 认领任务）。反馈生成后自动显示；每 2.5 秒轮询一次。</p>}
+        {feedback.length === 0 && convFeedback.length === 0 && <p className="note">教练正在评审（runner 经 /mcp 认领任务）。反馈生成后自动显示；每 2.5 秒轮询一次。</p>}
+        {convFeedback.length > 0 && <>
+          <p className="label">对话模拟 · 逐回合反馈（{convFeedback.length} 回合）</p>
+          {convFeedback.map(f => <div className="panel" key={f.turnIndex}>
+            <p className="label">回合 {f.turnIndex + 1}</p>
+            <div className="feedback">{f.feedback}</div>
+            {f.evidence && <div className="evidence">引用证据：{f.evidence}</div>}
+          </div>)}
+        </>}
         {feedback.map(f => <div className="panel" key={f.id}>
           <div className="feedback">{f.feedback}</div>
           {f.evidence && <div className="evidence">引用证据：{f.evidence}</div>}
@@ -262,7 +337,9 @@ export default function Workplace() {
         <div className="btnrow">
           {task?.kind === 'spoken-turn'
             ? <button className="btn ghost" onClick={() => { resetVoice(); setView('practice'); }}>🎙 再录一版</button>
-            : <button className="btn ghost" onClick={() => setView('practice')}>✍️ 二稿改进</button>}
+            : task?.kind === 'conversation'
+              ? <button className="btn ghost" onClick={() => startTask(taskIndex)}>🎭 再演一遍</button>
+              : <button className="btn ghost" onClick={() => setView('practice')}>✍️ 二稿改进</button>}
           <button className="btn ghost" onClick={() => setView('map')}>回到场景地图</button>
         </div>
       </>}
