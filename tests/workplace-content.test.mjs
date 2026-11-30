@@ -139,14 +139,32 @@ test("each scenario's register ladders have all three rungs", () => {
   }
 });
 
-test("flagship packs carry multi-role conversation simulations (v2)", () => {
+test("flagship packs carry conversation drills and realistic meetings (v3)", () => {
+  const flagships = ["design-critique-backend", "kickoff-backend", "standup-frontend"];
   const convs = workplaceContent.filter(s => s.tasks.some(t => t.kind === "conversation"));
-  assert.deepEqual(convs.map(s => s.id).sort(), ["design-critique-backend", "kickoff-backend", "standup-frontend"]);
+  assert.deepEqual(convs.map(s => s.id).sort(), flagships);
   for (const s of convs) {
-    assert.equal(s.version, "v2", s.id);
+    assert.equal(s.version, "v3", s.id);
     const t = s.tasks.find(x => x.kind === "conversation");
     const speaking = new Set(t.turns.filter(x => x.kind === "counterpart").map(x => x.role));
     assert.ok(speaking.size >= 2, `${s.id} needs ≥2 counterpart roles`);
-    assert.ok(t.turns.some(x => x.kind === "learner"), s.id);
+  }
+});
+
+test("flagship meetings run a real flow with bidirectional Q&A", () => {
+  const meetings = workplaceContent.filter(s => s.tasks.some(t => t.kind === "meeting"));
+  assert.deepEqual(meetings.map(s => s.id).sort(), ["design-critique-backend", "kickoff-backend", "standup-frontend"]);
+  for (const s of meetings) {
+    const t = s.tasks.find(x => x.kind === "meeting");
+    assert.equal(t.turns[0].move, "open", s.id);
+    assert.equal(t.turns[t.turns.length - 1].move, "close", s.id);
+    assert.ok(new Set(t.turns.filter(x => x.kind === "say").map(x => x.role)).size >= 2, s.id);
+    const acts = t.turns.filter(x => x.kind === "act");
+    assert.ok(acts.length >= 1 && acts.length <= 4, s.id);
+    // at least one question→answer exchange involving the learner, either direction
+    const hasQA = t.turns.some((x, i) =>
+      (x.kind === "say" && x.move === "question" && x.to === "learner" && t.turns[i + 1]?.kind === "act") ||
+      (x.kind === "act" && x.expect === "ask" && t.turns[i + 1]?.kind === "say" && t.turns[i + 1].move === "answer"));
+    assert.ok(hasQA, `${s.id} needs a learner Q&A exchange`);
   }
 });
