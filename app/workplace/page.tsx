@@ -251,6 +251,12 @@ export default function Workplace() {
               {items.map(s => <button key={s.id + s.version} className="scard" onClick={() => openScenario(s)}>
                 <span className="t">{SURFACE_ZH[s.surface] ?? s.surface}</span>
                 <span className="d">{ROLE_ZH[s.roleLens] ?? s.roleLens} · {s.tasks.length} 个任务</span>
+                <span className="modes">
+                  {s.tasks.some(t => t.kind === 'meeting') && <span className="mode-badge meet">🏛 会议模拟</span>}
+                  {s.tasks.some(t => t.kind === 'conversation') && <span className="mode-badge">🎭 对话</span>}
+                  {s.tasks.some(t => t.kind === 'spoken-turn') && <span className="mode-badge">🎙 口语</span>}
+                  {s.tasks.some(t => t.kind === 'written-artifact') && <span className="mode-badge">✍️ 写作</span>}
+                </span>
                 <span className="pill">{s.version}</span>
               </button>)}
             </div>
