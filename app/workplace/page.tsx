@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestJSON } from '../request-json';
 import SessionRecorder, { type MicMode } from '../speaking-recorder';
 import { uploadWorkplaceTake } from './recording-client';
+import { fetchMeetingTts } from './tts-client';
 import type { WorkplaceScenario, WorkplaceTask } from '@/lib/workplace/scenario';
 import './workplace.css';
 
@@ -70,6 +71,12 @@ export default function Workplace() {
   // Conversation simulation: cursor over script turns + per-turn feedback.
   const [convCursor, setConvCursor] = useState(0);
   const [convFeedback, setConvFeedback] = useState<{ turnIndex: number; feedback: string; evidence: string }[]>([]);
+  // TTS playback of scripted meeting turns (object URLs cached per turn).
+  const ttsUrls = useRef<Map<string, string>>(new Map());
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [ttsLoading, setTtsLoading] = useState<number | null>(null);
+  const [ttsError, setTtsError] = useState<number | null>(null);
+  const [playing, setPlaying] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setError('');
@@ -114,6 +121,28 @@ export default function Workplace() {
       .then(id => { setRecordingId(id); setUploading(false); })
       .catch(e => { setUploadError(e instanceof Error ? e.message : String(e)); setUploading(false); });
   }, [selected, taskIndex, convCursor, account]);
+
+  const playSay = useCallback(async (i: number) => {
+    if (!selected) return;
+    if (audioRef.current) audioRef.current.pause();
+    if (playing === i) { setPlaying(null); return; }
+    const cacheKey = `${selected.id}:${selected.version}:${taskIndex}:${i}`;
+    let url = ttsUrls.current.get(cacheKey);
+    if (!url) {
+      setTtsLoading(i); setTtsError(null);
+      try {
+        const blob = await fetchMeetingTts(selected.id, selected.version, taskIndex, i);
+        url = URL.createObjectURL(blob);
+        ttsUrls.current.set(cacheKey, url);
+      } catch { setTtsError(i); setTtsLoading(null); return; }
+      setTtsLoading(null);
+    }
+    const audio = audioRef.current ?? new Audio();
+    audioRef.current = audio;
+    audio.src = url;
+    audio.onended = () => setPlaying(null);
+    try { await audio.play(); setPlaying(i); } catch { setTtsError(i); }
+  }, [selected, taskIndex, playing]);
 
   // Conversation polling: on feedback, bank the turn result and advance the
   // script cursor to the next learner turn; after the last turn, show summary.
@@ -310,9 +339,12 @@ export default function Workplace() {
                   {task.turns.slice(0, convCursor + 1).map((x, i) => x.kind === 'say'
                     ? <div className={`conv-bubble${x.move === 'question' ? ' q' : ''}`} key={i} role="group" aria-label={`${roleLabel(x.role)} ${moveZh[x.move]}`}>
                         <span className="conv-role"><span className="sim-badge">模拟</span>{roleLabel(x.role)}<span className="move-tag">{moveZh[x.move]}</span>
-                          {x.to && <> → {x.to === 'learner' ? '你' : roleLabel(x.to)}</>}</span>
+                          {x.to && <> → {x.to === 'learner' ? '你' : roleLabel(x.to)}</>}
+                          <button className="tts-btn" aria-pressed={playing === i} aria-label={`播放 ${roleLabel(x.role)} 的发言`}
+                            disabled={ttsLoading === i} onClick={() => playSay(i)}>{ttsLoading === i ? '…' : playing === i ? '⏸' : '▶'}</button></span>
                         <span className="conv-en">{x.en}</span>
                         <span className="conv-zh">{x.zh}</span>
+                        {ttsError === i && <span className="conv-zh">语音不可用，可读上方文本。</span>}
                       </div>
                     : i < convCursor && x.kind === 'act'
                       ? <div className="conv-mine" key={i}>🎙 {actZh[x.expect]} {convFeedback.filter(f => f.turnIndex === i).length ? '✓ 已评审' : ''}</div>
