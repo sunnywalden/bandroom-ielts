@@ -23,15 +23,17 @@ registerHooks({
 const { workplaceContent } = await import("../lib/workplace/content/index.ts");
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
 
-test("registry ships the M1+M2 lifecycle matrix (15 packs)", () => {
+test("registry ships the M1+M2 lifecycle matrix (25 packs)", () => {
   const ids = workplaceContent.map(s => s.id).sort();
   assert.deepEqual(ids, [
     "async-message-devops", "async-message-project-manager",
     "code-review-backend", "code-review-frontend",
     "debug-help-backend", "demo-product-manager", "design-critique-frontend",
+    "kickoff-backend", "kickoff-devops", "kickoff-frontend", "kickoff-fullstack", "kickoff-qa",
     "postmortem-backend", "postmortem-devops",
     "requirement-clarify-fullstack", "requirement-clarify-product-manager", "requirement-clarify-qa",
-    "standup-fullstack", "standup-project-manager", "triage-qa",
+    "standup-backend", "standup-devops", "standup-frontend", "standup-fullstack",
+    "standup-product-manager", "standup-project-manager", "standup-qa", "triage-qa",
   ]);
 });
 
@@ -45,7 +47,7 @@ test("seven switchable roles each carry at least two packs", () => {
 
 test("content covers the product-development lifecycle surfaces", () => {
   const lifecycle = [
-    "requirement-clarify", "design-critique", "standup", "code-review",
+    "kickoff", "requirement-clarify", "design-critique", "standup", "code-review",
     "debug-help", "triage", "async-message", "demo", "postmortem",
   ];
   const surfaces = new Set(workplaceContent.map(s => s.surface));
@@ -83,6 +85,20 @@ test("triage pack includes a bug-report ticket and an evidence-based MCQ", async
   const mcq = triage.tasks.find(t => t.kind === "clarify-mcq");
   assert.equal(mcq.answer, 1); // the evidence-based justification
   assert.equal(mcq.choices.length, 3);
+});
+
+test("kickoff covers the five engineering lenses, each with a spoken proposal turn", () => {
+  const kickoffs = workplaceContent.filter(s => s.surface === "kickoff");
+  assert.deepEqual(kickoffs.map(s => s.roleLens).sort(), ["backend", "devops", "frontend", "fullstack", "qa"]);
+  for (const s of kickoffs) {
+    assert.ok(s.tasks.some(t => t.kind === "spoken-turn"), s.id);
+    assert.equal(s.rubricRef, "workplace-kickoff-v1", s.id);
+  }
+});
+
+test("standup covers all seven switchable roles", () => {
+  const roles = workplaceContent.filter(s => s.surface === "standup").map(s => s.roleLens).sort();
+  assert.deepEqual(roles, ["backend", "devops", "frontend", "fullstack", "product-manager", "project-manager", "qa"]);
 });
 
 test("each scenario's register ladders have all three rungs", () => {
