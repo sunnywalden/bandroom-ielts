@@ -127,6 +127,30 @@ test('async-writing pack keeps the ladder without a meeting stage task', async (
   assert.ok(!button(/会议模拟/), 'no meeting for solo async surface');
 });
 
+test('difficulty gradient: level chips filter the catalog and badge the cards', async () => {
+  await mount();
+  // Fixtures: standup-backend (foundation), standup-frontend (foundation),
+  // async-message-backend (foundation) — all foundation, so 进阶 empties the map.
+  assert.ok(button('全部难度'), 'level filter row');
+  assert.ok(button('入门') && button('进阶') && button('高阶'), 'three levels');
+  assert.ok(text().includes('入门'), 'level badge on cards');
+  await click(button('进阶'));
+  assert.ok(text().includes('当前角色 × 难度组合暂无已发布的场景包'), 'empty state for filtered-out level');
+  await click(button('入门'));
+  assert.ok([...document.querySelectorAll('.scard')].length === 3, 'foundation packs restored');
+});
+
+test('feedback view shows the success-criteria reference panel', async () => {
+  await mount();
+  const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('每日站会') && c.textContent.includes('后端'));
+  await click(card);
+  await click(button(/理解自测/));
+  await click([...document.querySelectorAll('[role="radio"]')][1]);
+  await click(button(/提交选择并获取讲解/));
+  assert.ok(text().includes('任务成功标准对照'), 'criteria reference panel in feedback');
+  assert.ok(text().includes('进展与计划简洁对照'), 'actual criterion listed');
+});
+
 test('clarify-mcq is reachable as a 学 self-check and submits the picked index', async () => {
   await mount();
   const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('每日站会') && c.textContent.includes('后端'));

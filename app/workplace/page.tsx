@@ -44,6 +44,15 @@ const ROLE_SWITCH: { key: string; label: string }[] = [
 type Feedback = { id: string; feedback: string; evidence: string; createdAt: string };
 type View = 'map' | 'scenario' | 'practice' | 'feedback';
 
+// Difficulty gradient (design review P1-B): foundation → working → advanced.
+const LEVELS: { key: string; label: string }[] = [
+  { key: 'all', label: '全部难度' },
+  { key: 'foundation', label: '入门' },
+  { key: 'working', label: '进阶' },
+  { key: 'advanced', label: '高阶' },
+];
+const LEVEL_ZH: Record<string, string> = { foundation: '入门', working: '进阶', advanced: '高阶' };
+
 // Spoken learning ladder (design review P0-B, 2026-11-30): 学短语 → 独白排练 →
 // 会议实战. Tasks are organised by ladder stage instead of parallel mode buttons;
 // conversation is repositioned as the meeting's Q&A drill sub-mode (问答强化),
@@ -69,6 +78,7 @@ export default function Workplace() {
   const revision = useRef(0);
   const [scenarios, setScenarios] = useState<WorkplaceScenario[]>([]);
   const [role, setRole] = useState('all');
+  const [level, setLevel] = useState('all');
   const [locked, setLocked] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -253,7 +263,7 @@ export default function Workplace() {
   );
 
   const task: WorkplaceTask | undefined = selected?.tasks[taskIndex];
-  const visible = role === 'all' ? scenarios : scenarios.filter(s => s.roleLens === role);
+  const visible = scenarios.filter(s => (role === 'all' || s.roleLens === role) && (level === 'all' || s.level === level));
 
   return (
     <div className="wp">
@@ -272,9 +282,13 @@ export default function Workplace() {
           {ROLE_SWITCH.map(r => <button key={r.key} role="tab" aria-selected={role === r.key}
             className={`rchip${role === r.key ? ' on' : ''}`} onClick={() => setRole(r.key)}>{r.label}</button>)}
         </div>
+        <div className="roles levels" role="tablist" aria-label="难度筛选">
+          {LEVELS.map(l => <button key={l.key} role="tab" aria-selected={level === l.key}
+            className={`rchip lchip${level === l.key ? ' on' : ''}`} onClick={() => setLevel(l.key)}>{l.label}</button>)}
+        </div>
         {error && <p className="note">错误：{error}</p>}
         {scenarios.length === 0 && <p className="note">尚无已发布的场景。管理员可通过 publish_scenario 发布「全栈 × 站会」等场景包。</p>}
-        {scenarios.length > 0 && visible.length === 0 && <p className="note">该角色暂无已发布的场景包。切换其他角色或「全部」查看。</p>}
+        {scenarios.length > 0 && visible.length === 0 && <p className="note">当前角色 × 难度组合暂无已发布的场景包。切换其他角色、难度或「全部」查看。</p>}
         {TIERS.map(tier => {
           const items = visible.filter(s => tier.surfaces.includes(s.surface));
           if (!items.length) return null;
@@ -283,7 +297,7 @@ export default function Workplace() {
             <div className="cards">
               {items.map(s => <button key={s.id + s.version} className="scard" onClick={() => openScenario(s)}>
                 <span className="t">{SURFACE_ZH[s.surface] ?? s.surface}</span>
-                <span className="d">{ROLE_ZH[s.roleLens] ?? s.roleLens} · {s.tasks.length} 个任务</span>
+                <span className="d">{ROLE_ZH[s.roleLens] ?? s.roleLens} · {s.tasks.length} 个任务{s.level && <span className={`lv lv-${s.level}`}>{LEVEL_ZH[s.level] ?? s.level}</span>}</span>
                 <span className="modes">
                   {packStages(s).map(st => <span key={st} className={`mode-badge stage-${st}`}>
                     {st === 'learn' ? '① 学短语' : st === 'rehearse'
@@ -300,7 +314,7 @@ export default function Workplace() {
 
       {view === 'scenario' && selected && <>
         <h1>{SURFACE_ZH[selected.surface] ?? selected.surface}</h1>
-        <p className="sub">{ROLE_ZH[selected.roleLens]} · {selected.rubricRef}</p>
+        <p className="sub">{ROLE_ZH[selected.roleLens]}{selected.level && <> · <span className={`lv lv-${selected.level}`}>{LEVEL_ZH[selected.level] ?? selected.level}</span></>} · {selected.rubricRef}</p>
         <div className="panel">
           <p className="label">情境简报</p>
           <div className="situation"><div>{selected.situation.zh}</div><div className="en">{selected.situation.en}</div></div>
@@ -450,6 +464,10 @@ export default function Workplace() {
         <h1>反馈 · {selected ? SURFACE_ZH[selected.surface] : ''}</h1>
         <p className="sub">任务型维度 · 引用你的原文 · 无 band · 无虚假发音分数</p>
         <p className="state">任务状态：{taskState || 'queued'}{attemptId && <> · attempt {attemptId.slice(0, 12)}…</>}</p>
+        {selected && selected.successCriteria.length > 0 && <div className="panel">
+          <p className="label">任务成功标准对照 · 教练逐条引用你的原文给出观察</p>
+          <ul className="criteria">{selected.successCriteria.map((c, i) => <li key={i}><span className="box">✓</span>{c}</li>)}</ul>
+        </div>}
         {feedback.length === 0 && convFeedback.length === 0 && <p className="note">教练正在评审（runner 经 /mcp 认领任务）。反馈生成后自动显示；每 2.5 秒轮询一次。</p>}
         {convFeedback.length > 0 && <>
           <p className="label">对话模拟 · 逐回合反馈（{convFeedback.length} 回合）</p>

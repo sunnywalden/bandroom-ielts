@@ -5,7 +5,7 @@ import type { ScenarioInput } from "../scenario";
 
 export const standupFrontend: ScenarioInput = {
   id: "standup-frontend",
-  version: "v5",
+  version: "v6",
   surface: "standup",
   roleLens: "frontend",
   situation: {

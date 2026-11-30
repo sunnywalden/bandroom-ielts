@@ -46,6 +46,7 @@ from .content_rules import (
     ValidatedFeedback,
     feedback_to_tool_args,
     validate_feedback,
+    workplace_criteria_gaps,
     workplace_violation,
 )
 from .grounded_audio import GroundedConfig
@@ -1204,6 +1205,36 @@ class CoachRunner:
             response=str(attempt.get("response") or ""),
             analysis=getattr(produced, "analysis", None),
         )
+        # V2 (design review P1-C): workplace grounded reviews must stay honest
+        # AND explicitly address every successCriteria (the rubric copies each
+        # criterion verbatim as a label). Retryable so a non-compliant model
+        # answer is regenerated, never saved. The IELTS path is unchanged.
+        context = attempt.get("context") or {}
+        if isinstance(context, Mapping) and context.get("contextKind") == "workplace":
+            # Audio submissions carry response=""; the detector transcript is
+            # the learner's citable text. Use it so the citation rule is real
+            # for audio, not vacuous.
+            citation_source = str(attempt.get("response") or "")
+            if not citation_source:
+                words = (validated.analysis or {}).get("transcript") or []
+                citation_source = " ".join(
+                    str(w.get("word") or "") for w in words if isinstance(w, Mapping)
+                )
+            violation = workplace_violation(
+                validated.feedback, validated.evidence, citation_source,
+                recording_id=str(attempt.get("recordingId") or "") or None,
+            )
+            if violation:
+                raise ContentRuleError(violation[0], violation[1], retryable=True)
+            gaps = workplace_criteria_gaps(
+                validated.feedback, context.get("successCriteria") or []
+            )
+            if gaps:
+                raise ContentRuleError(
+                    "workplace_criteria_unaddressed",
+                    "feedback must address each successCriteria verbatim: " + "; ".join(gaps),
+                    retryable=True,
+                )
         # The grounded path intentionally emits no pronunciation rating: the MCP
         # schema marks it optional and prescribes absence for technical decoding,
         # and lib/coach.ts would render any numeric band to the learner as
