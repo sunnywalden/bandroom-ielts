@@ -20,7 +20,22 @@ const SURFACE_ZH: Record<string, string> = {
   'async-message': '异步消息', 'requirement-clarify': '需求澄清', triage: 'Triage / 报 Bug',
   demo: 'Feature Demo', interview: '技术面试', postmortem: 'Incident Postmortem', 'design-critique': '设计评审',
 };
-const ROLE_ZH: Record<string, string> = { fullstack: '全栈工程师', architect: '架构师', qa: '测试工程', pm: '产品经理', designer: 'UI 设计师' };
+const ROLE_ZH: Record<string, string> = {
+  fullstack: '全栈工程师', architect: '架构师', qa: '测试工程', pm: '产品经理', designer: 'UI 设计师',
+  frontend: '前端工程师', backend: '后端工程师', devops: 'DevOps 工程师',
+  'project-manager': '项目经理', 'product-manager': '产品经理',
+};
+// Owner decision 2026-11-30: the seven directly switchable role lenses.
+const ROLE_SWITCH: { key: string; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'frontend', label: '前端' },
+  { key: 'backend', label: '后端' },
+  { key: 'fullstack', label: '全栈' },
+  { key: 'qa', label: '测试' },
+  { key: 'devops', label: 'DevOps' },
+  { key: 'project-manager', label: '项目经理' },
+  { key: 'product-manager', label: '产品经理' },
+];
 
 type Feedback = { id: string; feedback: string; evidence: string; createdAt: string };
 type View = 'map' | 'scenario' | 'practice' | 'feedback';
@@ -29,6 +44,7 @@ export default function Workplace() {
   const [account, setAccount] = useState('');
   const revision = useRef(0);
   const [scenarios, setScenarios] = useState<WorkplaceScenario[]>([]);
+  const [role, setRole] = useState('all');
   const [locked, setLocked] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -105,6 +121,7 @@ export default function Workplace() {
   );
 
   const task: WorkplaceTask | undefined = selected?.tasks[taskIndex];
+  const visible = role === 'all' ? scenarios : scenarios.filter(s => s.roleLens === role);
 
   return (
     <div className="wp">
@@ -112,11 +129,16 @@ export default function Workplace() {
 
       {view === 'map' && <>
         <h1>职场英语 · 日常沟通排练</h1>
-        <p className="sub">面向技术工程师 · 练「明天就要用的那句话」· 按发生频率排序</p>
+        <p className="sub">面向技术团队 · 练「明天就要用的那句话」· 切换角色 · 按发生频率排序</p>
+        <div className="roles" role="tablist" aria-label="角色切换">
+          {ROLE_SWITCH.map(r => <button key={r.key} role="tab" aria-selected={role === r.key}
+            className={`rchip${role === r.key ? ' on' : ''}`} onClick={() => setRole(r.key)}>{r.label}</button>)}
+        </div>
         {error && <p className="note">错误：{error}</p>}
         {scenarios.length === 0 && <p className="note">尚无已发布的场景。管理员可通过 publish_scenario 发布「全栈 × 站会」等场景包。</p>}
+        {scenarios.length > 0 && visible.length === 0 && <p className="note">该角色暂无已发布的场景包。切换其他角色或「全部」查看。</p>}
         {TIERS.map(tier => {
-          const items = scenarios.filter(s => tier.surfaces.includes(s.surface));
+          const items = visible.filter(s => tier.surfaces.includes(s.surface));
           if (!items.length) return null;
           return <div key={tier.label}>
             <div className="tier-h"><span className={`badge ${tier.cls}`}>{tier.label}</span></div>
