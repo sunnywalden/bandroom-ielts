@@ -73,7 +73,8 @@ class ValidatedFeedback:
 def load_prompt(name: str) -> str:
     """Load a versioned prompt file from ``runner/prompts``."""
     if name not in {"text_rubric", "speaking_rubric", "grounded_audio", "writing_cards", "writing_delta", "writing_recheck",
-                    "workplace_text_rubric", "workplace_speaking_rubric", "workplace_conversation_rubric"}:
+                    "workplace_text_rubric", "workplace_speaking_rubric", "workplace_conversation_rubric",
+                    "workplace_meeting_rubric"}:
         raise KeyError(f"unknown prompt: {name}")
     return (PROMPTS_DIR / f"{name}.txt").read_text(encoding="utf-8").strip()
 
@@ -98,6 +99,8 @@ def rubric_name(track: str, context_kind: str | None, task_kind: str | None = No
     if context_kind == "workplace":
         if track == "audio" and task_kind == "conversation":
             return "workplace_conversation_rubric"
+        if track == "audio" and task_kind == "meeting":
+            return "workplace_meeting_rubric"
         return "workplace_text_rubric" if track == "text" else "workplace_speaking_rubric"
     return "text_rubric" if track == "text" else "speaking_rubric"
 

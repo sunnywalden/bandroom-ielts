@@ -70,12 +70,14 @@ export async function POST(request: Request) {
   const task = scenario.tasks[input.taskIndex];
   if (!task) return json({ error: "task_index_out_of_range" }, 422);
 
-  const isConversation = task.kind === "conversation";
-  if (isConversation) {
+  const isScripted = task.kind === "conversation" || task.kind === "meeting";
+  if (isScripted) {
     if (input.turnIndex === undefined) return json({ error: "turn_required" }, 422);
-    if (task.turns[input.turnIndex]?.kind !== "learner") return json({ error: "turn_not_learner" }, 422);
+    const turn = task.turns[input.turnIndex];
+    const isLearnerTurn = task.kind === "conversation" ? turn?.kind === "learner" : turn?.kind === "act";
+    if (!isLearnerTurn) return json({ error: task.kind === "conversation" ? "turn_not_learner" : "turn_not_act" }, 422);
   } else if (input.turnIndex !== undefined) return json({ error: "turn_not_applicable" }, 422);
-  const isSpoken = task.kind === "spoken-turn" || isConversation;
+  const isSpoken = task.kind === "spoken-turn" || isScripted;
   if (isSpoken && !input.recordingId) return json({ error: "recording_required" }, 422);
   if (!isSpoken && !input.response) return json({ error: "response_required" }, 422);
 
@@ -90,7 +92,7 @@ export async function POST(request: Request) {
     const m = object.customMetadata;
     if (m?.purpose !== "workplace" || m?.scenarioId !== scenario.id)
       return json({ error: "recording_scenario_mismatch" }, 422);
-    if (isConversation && m?.turnIndex !== String(input.turnIndex))
+    if (isScripted && m?.turnIndex !== String(input.turnIndex))
       return json({ error: "recording_turn_mismatch" }, 422);
     if (m?.digest && /^[0-9a-f]{64}$/.test(m.digest) && Number.isSafeInteger(object.size) && object.size > 0)
       recording = { sha256: m.digest, bytes: object.size };

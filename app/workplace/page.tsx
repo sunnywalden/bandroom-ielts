@@ -110,7 +110,7 @@ export default function Workplace() {
     if (!selected) return;
     const t = selected.tasks[taskIndex];
     setRecordingId(''); setUploadError(''); setUploading(true);
-    uploadWorkplaceTake(blob, account, selected.id, t?.kind === 'conversation' ? convCursor : undefined)
+    uploadWorkplaceTake(blob, account, selected.id, (t?.kind === 'conversation' || t?.kind === 'meeting') ? convCursor : undefined)
       .then(id => { setRecordingId(id); setUploading(false); })
       .catch(e => { setUploadError(e instanceof Error ? e.message : String(e)); setUploading(false); });
   }, [selected, taskIndex, convCursor, account]);
@@ -127,7 +127,8 @@ export default function Workplace() {
           setConvFeedback(prev => [...prev, { turnIndex: turnIdx, feedback: f.feedback, evidence: f.evidence }]);
           const t = selected?.tasks[taskIndex];
           resetVoice();
-          const next = t?.kind === 'conversation' ? t.turns.findIndex((x, i) => i > turnIdx && x.kind === 'learner') : -1;
+          const next = t?.kind === 'conversation' ? t.turns.findIndex((x, i) => i > turnIdx && x.kind === 'learner')
+            : t?.kind === 'meeting' ? t.turns.findIndex((x, i) => i > turnIdx && x.kind === 'act') : -1;
           if (next >= 0) { setConvCursor(next); setTaskState(''); setAttemptId(''); }
           else setView('feedback');
           return;
@@ -142,8 +143,8 @@ export default function Workplace() {
   const submit = useCallback(async () => {
     if (!selected) return;
     const t = selected.tasks[taskIndex];
-    const isConversation = t?.kind === 'conversation';
-    const isSpoken = t?.kind === 'spoken-turn' || isConversation;
+    const isScripted = t?.kind === 'conversation' || t?.kind === 'meeting';
+    const isSpoken = t?.kind === 'spoken-turn' || isScripted;
     if (isSpoken && !recordingId) return;
     setBusy(true); setError('');
     const submissionKey = crypto.randomUUID();
@@ -153,7 +154,7 @@ export default function Workplace() {
       submissionKey, scenarioId: selected.id, scenarioVersion: selected.version, taskIndex,
       response: isSpoken ? '' : response,
       ...(isSpoken ? { recordingId } : {}),
-      ...(isConversation ? { turnIndex: convCursor } : {}),
+      ...(isScripted ? { turnIndex: convCursor } : {}),
     };
     const res = await requestJSON<{ attemptId: string; revision: number; error?: string }>('/api/workplace/attempt', {
       method: 'POST',
@@ -164,7 +165,7 @@ export default function Workplace() {
     if (res.response.ok) {
       revision.current = res.data.revision;
       setAttemptId(res.data.attemptId); setTaskState('queued'); setFeedback([]);
-      if (isConversation) pollConv(res.data.attemptId, convCursor);
+      if (isScripted) pollConv(res.data.attemptId, convCursor);
       else { setView('feedback'); poll(res.data.attemptId); }
     } else setError(res.data?.error ?? 'submit_failed');
   }, [selected, taskIndex, response, recordingId, convCursor, account, poll, pollConv]);
@@ -173,7 +174,8 @@ export default function Workplace() {
     const t = selected?.tasks[i];
     setTaskIndex(i); setResponse(''); resetVoice();
     setConvFeedback([]);
-    setConvCursor(t?.kind === 'conversation' ? Math.max(0, t.turns.findIndex(x => x.kind === 'learner')) : 0);
+    setConvCursor(t?.kind === 'conversation' ? Math.max(0, t.turns.findIndex(x => x.kind === 'learner'))
+      : t?.kind === 'meeting' ? Math.max(0, t.turns.findIndex(x => x.kind === 'act')) : 0);
     setView('practice');
   };
 
@@ -256,7 +258,9 @@ export default function Workplace() {
                 ? <button key={i} className="btn" onClick={() => startTask(i)}>🎙 说 · 录音排练（{t.timeLimitSec}s）</button>
                 : t.kind === 'conversation'
                   ? <button key={i} className="btn" onClick={() => startTask(i)}>🎭 对话模拟 · {t.title}</button>
-                  : null)}
+                  : t.kind === 'meeting'
+                    ? <button key={i} className="btn" onClick={() => startTask(i)}>🏛 会议模拟 · {t.title}</button>
+                    : null)}
           </div>
         </div>
       </>}
@@ -265,17 +269,24 @@ export default function Workplace() {
         <h1>练习 · {SURFACE_ZH[selected.surface]}</h1>
         <p className="sub">{task.kind === 'spoken-turn'
           ? '录音 → grounded 语音评审（T1 prosody + T3 self-listen · 无发音分数）'
-          : '复用现有写作二稿流程 · 提交后进入 grounded 管线'}</p>
+          : task.kind === 'meeting' || task.kind === 'conversation'
+            ? '剧本模拟 · 逐回合录音 → grounded 评审（无 band · 无虚假同事反应）'
+            : '复用现有写作二稿流程 · 提交后进入 grounded 管线'}</p>
         <div className="panel">
           {task.kind === 'written-artifact' && <>
             <p className="label">体裁：{task.genre}</p>
             <div className="template"><b>结构脚手架：</b>{task.structureHints.join(' → ')} · 目标 {task.wordRange[0]}–{task.wordRange[1]} 词</div>
             <textarea value={response} onChange={e => setResponse(e.target.value)} placeholder={task.brief} />
           </>}
-          {(task.kind === 'spoken-turn' || task.kind === 'conversation') && (() => {
-            const turn = task.kind === 'conversation' ? task.turns[convCursor] : null;
-            const limit = turn?.kind === 'learner' ? turn.timeLimitSec : task.kind === 'spoken-turn' ? task.timeLimitSec : 30;
-            const brief = turn?.kind === 'learner' ? turn.brief : task.kind === 'spoken-turn' ? task.brief : '';
+          {(task.kind === 'spoken-turn' || task.kind === 'conversation' || task.kind === 'meeting') && (() => {
+            const scripted = task.kind === 'conversation' || task.kind === 'meeting';
+            const turn = scripted ? task.turns[convCursor] : null;
+            const learner = turn && ((task.kind === 'conversation' && turn.kind === 'learner') || (task.kind === 'meeting' && turn.kind === 'act')) ? turn : null;
+            const limit = learner ? learner.timeLimitSec : task.kind === 'spoken-turn' ? task.timeLimitSec : 30;
+            const brief = learner ? learner.brief : task.kind === 'spoken-turn' ? task.brief : '';
+            const moveZh: Record<string, string> = { open: '主持开场', update: '角色更新', question: '提问', answer: '回答', transition: '过渡', close: '收尾' };
+            const actZh: Record<string, string> = { update: '你的更新', answer: '回答提问', ask: '你的提问' };
+            const roleLabel = (key: string) => task.kind === 'meeting' ? (task.roles.find(r => r.key === key)?.label ?? key) : key;
             return <>
               {task.kind === 'conversation' && <>
                 <p className="label">🎭 {task.title} · 多角色模拟</p>
@@ -292,8 +303,27 @@ export default function Workplace() {
                       : null)}
                 </div>
               </>}
-              <p className="label">{task.kind === 'conversation' ? `你的回合 · 限时 ${limit} 秒` : `口语回合 · 限时 ${limit} 秒`}</p>
-              <div className="template"><b>任务：</b>{brief}{turn?.kind === 'learner' && <> · 焦点：{turn.focus.join(' / ')}</>}</div>
+              {task.kind === 'meeting' && <>
+                <p className="label">🏛 {task.title} · 真实会议模拟</p>
+                <div className="note">ⓘ {task.setting} · 参与者发言为剧本模拟（合成音色，非真人）；反馈只评估你自己的输出。</div>
+                <div className="conv">
+                  {task.turns.slice(0, convCursor + 1).map((x, i) => x.kind === 'say'
+                    ? <div className={`conv-bubble${x.move === 'question' ? ' q' : ''}`} key={i} role="group" aria-label={`${roleLabel(x.role)} ${moveZh[x.move]}`}>
+                        <span className="conv-role"><span className="sim-badge">模拟</span>{roleLabel(x.role)}<span className="move-tag">{moveZh[x.move]}</span>
+                          {x.to && <> → {x.to === 'learner' ? '你' : roleLabel(x.to)}</>}</span>
+                        <span className="conv-en">{x.en}</span>
+                        <span className="conv-zh">{x.zh}</span>
+                      </div>
+                    : i < convCursor && x.kind === 'act'
+                      ? <div className="conv-mine" key={i}>🎙 {actZh[x.expect]} {convFeedback.filter(f => f.turnIndex === i).length ? '✓ 已评审' : ''}</div>
+                      : null)}
+                </div>
+              </>}
+              <p className="label">{task.kind === 'meeting' && learner?.kind === 'act'
+                ? `${actZh[learner.expect]} · 限时 ${limit} 秒`
+                : scripted ? `你的回合 · 限时 ${limit} 秒` : `口语回合 · 限时 ${limit} 秒`}</p>
+              <div className="template"><b>任务：</b>{brief}{learner && <> · 焦点：{learner.focus.join(' / ')}</>}
+                {task.kind === 'meeting' && learner?.kind === 'act' && learner.to && <> · 对象：{learner.to === 'learner' ? '你' : roleLabel(learner.to)}</>}</div>
               <SessionRecorder limit={limit} clip={take} disabled={busy || uploading}
                 heading="录下你的回合" stopRequestRef={stopRequestRef}
                 onClip={blob => { setTake(blob); uploadTake(blob); }}
@@ -303,13 +333,13 @@ export default function Workplace() {
               {uploadError && <p className="note">上传失败：{uploadError}
                 <button className="btn ghost" onClick={() => take && uploadTake(take)}>重试上传</button></p>}
               {recordingId && !uploading && <p className="note">录音已就绪 ✓（{recordingId.slice(0, 8)}…）</p>}
-              {task.kind === 'conversation' && taskState === 'queued' && <p className="note">教练正在评审本回合…</p>}
+              {scripted && taskState === 'queued' && <p className="note">教练正在评审本回合…</p>}
             </>;
           })()}
           {error && <p className="note">错误：{error}</p>}
           <div className="btnrow">
             <button className="btn"
-              disabled={busy || uploading || micMode === 'recording' || (task.kind === 'spoken-turn' || task.kind === 'conversation' ? !recordingId : !response.trim())}
+              disabled={busy || uploading || micMode === 'recording' || (task.kind !== 'written-artifact' ? !recordingId : !response.trim())}
               onClick={submit}>{busy ? '提交中…' : task.kind === 'written-artifact' ? '提交并获取反馈 →' : '提交录音并获取反馈 →'}</button>
             <button className="btn ghost" onClick={() => setView('scenario')}>返回场景</button>
           </div>
@@ -337,7 +367,7 @@ export default function Workplace() {
         <div className="btnrow">
           {task?.kind === 'spoken-turn'
             ? <button className="btn ghost" onClick={() => { resetVoice(); setView('practice'); }}>🎙 再录一版</button>
-            : task?.kind === 'conversation'
+            : task?.kind === 'conversation' || task?.kind === 'meeting'
               ? <button className="btn ghost" onClick={() => startTask(taskIndex)}>🎭 再演一遍</button>
               : <button className="btn ghost" onClick={() => setView('practice')}>✍️ 二稿改进</button>}
           <button className="btn ghost" onClick={() => setView('map')}>回到场景地图</button>

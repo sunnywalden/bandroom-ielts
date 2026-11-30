@@ -51,11 +51,22 @@ export type ConversationTurn =
   | { kind: "counterpart"; role: string; en: string; zh: string; intent: string }
   | { kind: "learner"; brief: string; timeLimitSec: number; focus: string[] };
 
+// Realistic meeting simulation (owner correction 2026-11-30): a full meeting
+// flow — facilitator opens, roles give updates in turn, questions and answers
+// arise naturally, and the learner participates as one role. Scripted `say`
+// turns are simulation content (TTS-voiced, labelled 模拟); `act` turns are the
+// learner's moments (give an update / answer a question / ask a question).
+export type MeetingMove = "open" | "update" | "question" | "answer" | "transition" | "close";
+export type MeetingTurn =
+  | { kind: "say"; role: string; move: MeetingMove; en: string; zh: string; to?: string }
+  | { kind: "act"; expect: "update" | "answer" | "ask"; brief: string; timeLimitSec: number; focus: string[]; to?: string };
+
 export type WorkplaceTask =
   | { kind: "spoken-turn"; brief: string; timeLimitSec: number }
   | { kind: "written-artifact"; genre: WritingGenre; brief: string; wordRange: [number, number]; structureHints: string[] }
   | { kind: "clarify-mcq"; prompt: string; choices: [string, string, string]; answer: number; why: string }
-  | { kind: "conversation"; title: string; roles: { key: string; label: string }[]; turns: ConversationTurn[] };
+  | { kind: "conversation"; title: string; roles: { key: string; label: string }[]; turns: ConversationTurn[] }
+  | { kind: "meeting"; title: string; setting: string; roles: { key: string; label: string; voice?: string }[]; turns: MeetingTurn[] };
 
 export type WorkplaceScenario = {
   id: string;
@@ -124,7 +135,50 @@ const conversationTask = z.strictObject({
   .refine(t => { const n = t.turns.filter(x => x.kind === "learner").length; return n >= 1 && n <= 4; }, { message: "conversation needs 1–4 learner turns" })
   .refine(t => new Set(t.turns.filter(x => x.kind === "counterpart").map(x => x.role)).size >= 2, { message: "multi-role simulation needs ≥2 distinct counterpart roles" })
   .refine(t => { const cast = new Set(t.roles.map(r => r.key)); return t.turns.every(x => x.kind !== "counterpart" || cast.has(x.role)); }, { message: "counterpart role not in cast" });
-const task = z.discriminatedUnion("kind", [spokenTask, writtenTask, mcqTask, conversationTask]);
+const meetingSay = z.strictObject({
+  kind: z.literal("say"),
+  role: z.string().trim().min(1).max(40),
+  move: z.enum(["open", "update", "question", "answer", "transition", "close"]),
+  en: z.string().trim().min(1).max(600),
+  zh: z.string().trim().min(1).max(600),
+  to: z.string().trim().min(1).max(40).optional(),
+});
+const meetingAct = z.strictObject({
+  kind: z.literal("act"),
+  expect: z.enum(["update", "answer", "ask"]),
+  brief: z.string().trim().min(1).max(1400),
+  timeLimitSec: z.number().int().min(5).max(300),
+  focus: z.array(z.string().trim().min(1).max(200)).min(1).max(4),
+  to: z.string().trim().min(1).max(40).optional(),
+});
+const meetingTurn = z.discriminatedUnion("kind", [meetingSay, meetingAct]);
+const meetingTask = z.strictObject({
+  kind: z.literal("meeting"),
+  title: z.string().trim().min(1).max(120),
+  setting: z.string().trim().min(1).max(300),
+  roles: z.array(z.strictObject({
+    key: z.string().trim().min(1).max(40),
+    label: z.string().trim().min(1).max(60),
+    voice: z.string().trim().min(1).max(40).optional(),
+  })).min(2).max(6),
+  turns: z.array(meetingTurn).min(4).max(16),
+}).refine(t => t.turns[0]?.kind === "say" && t.turns[0].move === "open", { message: "meeting must open with a say/open turn" })
+  .refine(t => { const last = t.turns[t.turns.length - 1]; return last?.kind === "say" && last.move === "close"; }, { message: "meeting must end with a say/close turn" })
+  .refine(t => { const n = t.turns.filter(x => x.kind === "act").length; return n >= 1 && n <= 4; }, { message: "meeting needs 1–4 learner acts" })
+  .refine(t => new Set(t.turns.filter(x => x.kind === "say").map(x => x.role)).size >= 2, { message: "meeting needs ≥2 distinct participant roles" })
+  .refine(t => { const cast = new Set(t.roles.map(r => r.key)); return t.turns.every(x => x.kind !== "say" || cast.has(x.role)); }, { message: "say role not in cast" })
+  .refine(t => t.turns.every((x, i) => {
+    // A question aimed at the learner must be followed by the learner's answer act.
+    if (x.kind === "say" && x.move === "question" && x.to === "learner") {
+      const n = t.turns[i + 1]; return n?.kind === "act" && n.expect === "answer";
+    }
+    // The learner asking a question must be followed by a scripted answer.
+    if (x.kind === "act" && x.expect === "ask") {
+      const n = t.turns[i + 1]; return n?.kind === "say" && n.move === "answer";
+    }
+    return true;
+  }), { message: "question/answer turns must be paired" });
+const task = z.discriminatedUnion("kind", [spokenTask, writtenTask, mcqTask, conversationTask, meetingTask]);
 
 // Input spec (sha256 is derived, never client-supplied). Provenance must be
 // original/synthetic — no scraped corporate material enters the public repo.
