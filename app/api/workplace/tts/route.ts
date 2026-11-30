@@ -71,7 +71,7 @@ export async function POST(request: Request) {
   const sha = await sha256Hex(`${TTS_MODEL}|${voice}|${turn.en}`);
   const key = ttsKey(sha);
   const cached = await e.BUCKET.get(key);
-  if (cached) return new Response(cached.body, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400" } });
+  if (cached) return new Response(cached.body, { headers: { "Content-Type": cached.httpMetadata?.contentType ?? "audio/wav", "Cache-Control": "private, max-age=86400" } });
 
   if (!e.DASHSCOPE_API_KEY) return json({ error: "tts_unavailable" }, 503);
   if (e.DB && quotaEnabled(e)) {
@@ -82,12 +82,15 @@ export async function POST(request: Request) {
     let url = await synthesize(turn.en, voice, e.DASHSCOPE_API_KEY);
     if (!url && voice !== DEFAULT_VOICE) url = await synthesize(turn.en, DEFAULT_VOICE, e.DASHSCOPE_API_KEY);
     if (!url) return json({ error: "tts_unavailable" }, 503);
-    const audioRes = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    // DashScope returns a plain-HTTP OSS URL; Workers subrequests require HTTPS.
+    const audioUrl = url.replace(/^http:\/\//i, "https://");
+    const audioRes = await fetch(audioUrl, { signal: AbortSignal.timeout(30_000) });
     if (!audioRes.ok) return json({ error: "tts_unavailable" }, 503);
     const bytes = new Uint8Array(await audioRes.arrayBuffer());
     if (bytes.byteLength === 0) return json({ error: "tts_unavailable" }, 503);
-    await e.BUCKET.put(key, bytes, { httpMetadata: { contentType: "audio/mpeg" }, customMetadata: { purpose: "workplace-tts", model: TTS_MODEL, voice, sha } });
-    return new Response(bytes, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400" } });
+    const contentType = audioRes.headers.get("Content-Type") ?? "audio/wav";
+    await e.BUCKET.put(key, bytes, { httpMetadata: { contentType }, customMetadata: { purpose: "workplace-tts", model: TTS_MODEL, voice, sha } });
+    return new Response(bytes, { headers: { "Content-Type": contentType, "Cache-Control": "private, max-age=86400" } });
   } catch {
     return json({ error: "tts_unavailable" }, 503);
   }
