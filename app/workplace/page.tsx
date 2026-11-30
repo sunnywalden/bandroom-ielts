@@ -131,7 +131,7 @@ export default function Workplace() {
     if (!url) {
       setTtsLoading(i); setTtsError(null);
       try {
-        const blob = await fetchMeetingTts(selected.id, selected.version, taskIndex, i);
+        const blob = await fetchMeetingTts(account, selected.id, selected.version, taskIndex, i);
         url = URL.createObjectURL(blob);
         ttsUrls.current.set(cacheKey, url);
       } catch { setTtsError(i); setTtsLoading(null); return; }
@@ -142,7 +142,7 @@ export default function Workplace() {
     audio.src = url;
     audio.onended = () => setPlaying(null);
     try { await audio.play(); setPlaying(i); } catch { setTtsError(i); }
-  }, [selected, taskIndex, playing]);
+  }, [selected, taskIndex, playing, account]);
 
   // Conversation polling: on feedback, bank the turn result and advance the
   // script cursor to the next learner turn; after the last turn, show summary.
