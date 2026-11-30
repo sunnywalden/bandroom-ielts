@@ -9,6 +9,7 @@ import {MCP_TOOL_SCOPES, mcpToolAllowed, mcpToolsForScope} from "../lib/mcp-scop
 
 const tools = [
   "read_study_session", "add_coach_feedback", "add_learner_note", "publish_lesson",
+  "publish_scenario", "read_workplace_scenario",
   "read_recording_bytes", "read_speaking_recording",
   "claim_review_tasks", "claim_next_review_task", "renew_review_lease", "save_review_checkpoint",
   "read_review_checkpoint", "fail_review_task", "complete_review_task",
@@ -20,7 +21,7 @@ const tools = [
 const runnerOnly = new Set(["claim_next_review_task"]);
 // Tools a learner must NEVER access (S3.1: cannot forge coach output or drive queue).
 const learnerDenied = new Set([
-  "add_coach_feedback", "publish_lesson", "claim_review_tasks", "claim_next_review_task",
+  "add_coach_feedback", "publish_lesson", "publish_scenario", "claim_review_tasks", "claim_next_review_task",
   "renew_review_lease", "save_review_checkpoint", "read_review_checkpoint",
   "fail_review_task", "complete_review_task", "get_analysis_bundle", "get_review_transfer",
   "read_review_recording", "read_review_receipt", "report_scheduler_heartbeat",
@@ -28,12 +29,13 @@ const learnerDenied = new Set([
 // Self-read + own verdict/reset + self-note that a learner MAY access.
 const learnerAllowed = new Set([
   "read_study_session", "add_learner_note", "read_recording_bytes", "read_speaking_recording",
+  "read_workplace_scenario",
   "record_pronunciation_verdict", "read_pronunciation_profile", "reset_pronunciation_profile",
 ]);
 
-test("matrix covers exactly the 21 coach tools", () => {
+test("matrix covers exactly the 23 coach tools", () => {
   assert.deepEqual(Object.keys(MCP_TOOL_SCOPES).sort(), [...tools].sort());
-  assert.equal(tools.length, 21);
+  assert.equal(tools.length, 23);
 });
 
 test("owner may use every tool except the runner-only cross-tenant claim", () => {
@@ -54,7 +56,7 @@ test("learner gets self tools only — no coach feedback, queue, or publish (S3.
 });
 
 test("admin gets own-read + publish + verdict, but no queue or coach feedback", () => {
-  const adminAllowed = new Set([...learnerAllowed, "publish_lesson"]);
+  const adminAllowed = new Set([...learnerAllowed, "publish_lesson", "publish_scenario"]);
   assert.deepEqual(mcpToolsForScope("admin").sort(), [...adminAllowed].sort());
   assert.equal(mcpToolAllowed("admin", "add_coach_feedback"), false);
   assert.equal(mcpToolAllowed("admin", "claim_next_review_task"), false);
@@ -62,7 +64,7 @@ test("admin gets own-read + publish + verdict, but no queue or coach feedback", 
 });
 
 test("breakglass is read-only: no writes, no queue, no verdict/reset", () => {
-  const bgAllowed = new Set(["read_study_session", "read_recording_bytes", "read_speaking_recording", "read_pronunciation_profile"]);
+  const bgAllowed = new Set(["read_study_session", "read_recording_bytes", "read_speaking_recording", "read_pronunciation_profile", "read_workplace_scenario"]);
   assert.deepEqual(mcpToolsForScope("breakglass").sort(), [...bgAllowed].sort());
   for (const tool of ["add_coach_feedback", "add_learner_note", "publish_lesson", "complete_review_task",
     "record_pronunciation_verdict", "reset_pronunciation_profile", "claim_next_review_task"]) {
@@ -76,7 +78,7 @@ test("coach cannot write calibration answers or claim across tenants", () => {
 });
 
 test("coach-runner cannot publish or write calibration answers", () => {
-  const denied = new Set(["publish_lesson", "record_pronunciation_verdict", "reset_pronunciation_profile", "add_learner_note"]);
+  const denied = new Set(["publish_lesson", "publish_scenario", "record_pronunciation_verdict", "reset_pronunciation_profile", "add_learner_note"]);
   for (const tool of tools) assert.equal(mcpToolAllowed("coach-runner", tool), !denied.has(tool), tool);
   assert.equal(mcpToolAllowed("coach-runner", "claim_next_review_task"), true);
 });

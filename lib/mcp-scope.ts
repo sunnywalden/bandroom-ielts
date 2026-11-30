@@ -19,6 +19,9 @@ export const MCP_TOOL_SCOPES: Readonly<Record<string, readonly AuthScope[]>> = {
   // MT-2 new: learner self-note. Cannot write pronunciation/analysis_json/candidates.
   add_learner_note: ["owner", "learner", "admin"],
   publish_lesson: ["owner", "admin", "coach"],
+  // V2 workplace track: publish mirrors publish_lesson; read mirrors study-session read.
+  publish_scenario: ["owner", "admin", "coach"],
+  read_workplace_scenario: ["owner", "learner", "admin", "breakglass", "coach", "coach-runner"],
   read_recording_bytes: ["owner", "learner", "admin", "breakglass", "coach", "coach-runner"],
   read_speaking_recording: ["owner", "learner", "admin", "breakglass", "coach", "coach-runner"],
   claim_review_tasks: ["owner", "coach", "coach-runner"],

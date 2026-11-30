@@ -72,7 +72,8 @@ class ValidatedFeedback:
 @lru_cache(maxsize=8)
 def load_prompt(name: str) -> str:
     """Load a versioned prompt file from ``runner/prompts``."""
-    if name not in {"text_rubric", "speaking_rubric", "grounded_audio", "writing_cards", "writing_delta", "writing_recheck"}:
+    if name not in {"text_rubric", "speaking_rubric", "grounded_audio", "writing_cards", "writing_delta", "writing_recheck",
+                    "workplace_text_rubric", "workplace_speaking_rubric"}:
         raise KeyError(f"unknown prompt: {name}")
     return (PROMPTS_DIR / f"{name}.txt").read_text(encoding="utf-8").strip()
 
@@ -82,6 +83,74 @@ def system_prompt(track: str) -> str:
         raise ValueError(f"unknown track: {track}")
     name = "text_rubric" if track == "text" else "speaking_rubric"
     return f"{load_prompt(name)}\n\nPrompt version: {PROMPT_VERSION}"
+
+
+# --- V2 workplace track -----------------------------------------------------
+# The workplace track is the second functional track. It reuses the review
+# pipeline but selects a task-success rubric (never IELTS band) by context_kind.
+def rubric_name(track: str, context_kind: str | None) -> str:
+    """Pure rubric selection. IELTS ('ielts'/None) keeps the legacy prompts
+    byte-for-byte; 'workplace' selects the workplace rubric for the track."""
+    if track not in {"text", "audio"}:
+        raise ValueError(f"unknown track: {track}")
+    if context_kind == "workplace":
+        return "workplace_text_rubric" if track == "text" else "workplace_speaking_rubric"
+    return "text_rubric" if track == "text" else "speaking_rubric"
+
+
+def system_prompt_for(snapshot: Mapping[str, Any], track: str) -> str:
+    """Track-aware system prompt: reads context.contextKind from the frozen
+    snapshot so the IELTS path is unchanged and workplace gets its own rubric."""
+    context = snapshot.get("context") or {}
+    context_kind = context.get("contextKind") if isinstance(context, Mapping) else None
+    return f"{load_prompt(rubric_name(track, context_kind))}\n\nPrompt version: {PROMPT_VERSION}"
+
+
+# Mirrors lib/workplace/content-rules.ts. Workplace feedback may never map to a
+# band, claim a proficiency level, or fabricate a colleague reaction; evidence
+# must cite the learner's wording (the shared citation rule still applies).
+_WP_BAND_NUMBER = r"(?:[0-8](?:[.]5|[.]0)?|9(?:[.]0)?)(?![0-9])(?![.][0-9])"
+_WP_BAND_TERM = r"(?:band|ielts|雅思|总分|分数|写作|作文|口语总分|speaking band|writing band)"
+_WP_LEVEL_CLAIM = re.compile(
+    r"(?:达到|相当于|等同于|具备|已达|reach(?:ed)?|equivalent to|at the level of)\s*(?:of\s*)?"
+    r"(?:C[12]|B[12]|A[12]|CEFR|高级|中级|精通|流利|母语|native|fluen(?:t|cy)|advanced|proficien(?:t|cy)|near-native)",
+    re.IGNORECASE,
+)
+_WP_FABRICATED_COLLEAGUE = re.compile(
+    r"(?:your\s+(?:teammate|colleague|manager|team|reviewer|lead)|(?:同事|队友|经理|团队|评审|主管))\s*"
+    r"(?:said|says|said that|felt|feels|thinks|thought|reacted|responded|认为|说|觉得|反应|回应|表示)",
+    re.IGNORECASE,
+)
+
+
+def _cites_learner_text(evidence: str, response: str) -> bool:
+    """Boolean mirror of lib/content-rules.ts citesLearnerText (whole-token match,
+    stopwords carry no citation value). An empty answer cannot be cited -> True."""
+    tokens = {token.lower() for token in _CITATION_WORD.findall(response or "")}
+    if not tokens:
+        return True
+    lowered = (evidence or "").lower()
+    content = {token for token in tokens if token not in _STOPWORDS}
+    candidates = content or tokens
+    return any(_contains_word(lowered, token) for token in candidates)
+
+
+def workplace_violation(feedback: str, evidence: str, response: str) -> tuple[str, str] | None:
+    """Return (code, message) for the first workplace honesty violation, else None."""
+    claim = " ".join((feedback, evidence))
+    if re.search(_WP_BAND_TERM + _CLAIM_SEPARATOR + _WP_BAND_NUMBER, claim, re.IGNORECASE):
+        return ("workplace_band_mapping",
+                "Workplace feedback uses task-success dimensions, never an IELTS band.")
+    if _WP_LEVEL_CLAIM.search(claim):
+        return ("workplace_level_claim",
+                "Do not claim a proficiency level (CEFR / 流利 / 母语). Report observable task success only.")
+    if _WP_FABRICATED_COLLEAGUE.search(claim):
+        return ("workplace_fabricated_colleague",
+                "Do not fabricate a colleague's reaction or quote.")
+    if not _cites_learner_text(evidence, response):
+        return ("uncited_evidence",
+                "Evidence must quote the learner's own wording so the review is auditable.")
+    return None
 
 
 def _attempt_payload(snapshot: Mapping[str, Any]) -> dict[str, Any]:

@@ -1,4 +1,6 @@
-// tools/list snapshot. rev3.1 MT-2 contract: 21 tools. Adds add_learner_note
+// tools/list snapshot. V2 workplace track: 23 tools (adds publish_scenario +
+// read_workplace_scenario after publish_lesson; ALL_SHA256 re-derived = 6efbf7fc…).
+// Prior rev3.1 MT-2 contract: 21 tools. Adds add_learner_note
 // (S3.1 learner self-note) and claim_next_review_task (rev2 §7 cross-tenant
 // claim) to the rev2 19-tool set; the three calibration tools stay last and the
 // heartbeat description/schema are unchanged. Any further change updates these
@@ -41,6 +43,8 @@ const {MCP_TOOL_SCOPES} = await import("../lib/mcp-scope.ts");
 
 const EXPECTED_NAMES = [
   "read_study_session", "add_coach_feedback", "add_learner_note", "publish_lesson",
+  // V2 workplace track (contract version change: 21 → 23 tools).
+  "publish_scenario", "read_workplace_scenario",
   "read_recording_bytes", "read_speaking_recording",
   "claim_review_tasks", "claim_next_review_task", "renew_review_lease", "save_review_checkpoint",
   "read_review_checkpoint", "fail_review_task", "complete_review_task",
@@ -48,7 +52,7 @@ const EXPECTED_NAMES = [
   "read_review_receipt", "report_scheduler_heartbeat",
   "record_pronunciation_verdict", "read_pronunciation_profile", "reset_pronunciation_profile",
 ];
-const ALL_SHA256 = "1af896a8da7bbf5c5f5210b1cb3cd5e144855d6354035f6c89ace78af3904e2a";
+const ALL_SHA256 = "6efbf7fcf6d2d61ca4c97e7cd8eaeb0b69ca7fab8c0d78802d15e4711331b6a6";
 const HEARTBEAT_SCHEMA_SHA256 = "ec4f5fd56ea44f485b2941a23436eb69a546eadd15f64e459e1792533815a530";
 
 const payload = coachTools.map(tool => ({
@@ -59,7 +63,7 @@ const payload = coachTools.map(tool => ({
 }));
 const sha256 = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-test("tools/list exposes the 21-tool contract in stable order", () => {
+test("tools/list exposes the 23-tool contract in stable order", () => {
   assert.deepEqual(payload.map(tool => tool.name), EXPECTED_NAMES);
   assert.deepEqual(Object.keys(MCP_TOOL_SCOPES), EXPECTED_NAMES);
   for (const tool of payload) {
