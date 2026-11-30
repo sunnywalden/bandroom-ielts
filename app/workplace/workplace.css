@@ -63,3 +63,25 @@
 .wp .modes{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .wp .mode-badge{font-size:11px;background:var(--soft);border:1px solid var(--line);color:var(--ink2);padding:2px 8px;border-radius:99px}
 .wp .mode-badge.meet{background:var(--teal-soft);border-color:var(--teal-line);color:var(--teal)}
+/* Spoken learning ladder (design review P0-B): 学 → 练 → 用, not parallel modes. */
+.wp .ladder{display:flex;align-items:center;flex-wrap:wrap;gap:7px;background:var(--teal-soft);border:1px solid var(--teal-line);border-radius:11px;padding:10px 14px;margin:0 0 16px;font-size:12.5px}
+.wp .lad-step{font-weight:650;color:var(--teal)}
+.wp .lad-arrow{color:var(--ink3)}
+.wp .lad-note{color:var(--ink2);font-size:11.5px;margin-left:6px}
+.wp .stage{margin:0 0 18px}
+.wp .stage-h{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin:0 0 10px}
+.wp .stage-h b{font-size:15px}
+.wp .stage-no{font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px}
+.wp .stage-no.stage-learn{background:var(--soft);color:var(--ink2)}
+.wp .stage-no.stage-rehearse{background:var(--bronze-soft);color:var(--bronze)}
+.wp .stage-no.stage-use{background:var(--teal-soft);color:var(--teal)}
+.wp .stage-desc{font-size:12px;color:var(--ink3)}
+.wp .mode-badge.stage-learn{background:var(--soft)}
+.wp .mode-badge.stage-rehearse{background:var(--bronze-soft);border-color:var(--bronze-soft);color:var(--bronze)}
+.wp .mode-badge.stage-use{background:var(--teal-soft);border-color:var(--teal-line);color:var(--teal)}
+/* Comprehension self-check (clarify-mcq) in the 学 stage. */
+.wp .mcq{display:flex;flex-direction:column;gap:9px;margin:12px 0}
+.wp .mcq-opt{display:flex;gap:11px;align-items:flex-start;text-align:left;border:1px solid var(--line);background:var(--soft);border-radius:11px;padding:12px 14px;font:inherit;font-size:13.5px;color:var(--ink);cursor:pointer}
+.wp .mcq-opt:hover{border-color:var(--teal-line)}
+.wp .mcq-opt.on{border-color:var(--teal);background:var(--teal-soft)}
+.wp .mcq-letter{flex:none;font-weight:700;color:var(--teal);border:1px solid var(--teal-line);border-radius:99px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
