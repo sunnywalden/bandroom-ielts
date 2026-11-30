@@ -52,6 +52,7 @@ export type ReviewTask = {
   reviewJobId: string;
   userId: string;
   kind: "text" | "speaking";
+  contextKind?: string;
   attemptId: string;
   day: number;
   attemptRevision: number;
@@ -101,7 +102,7 @@ export class ReviewTaskError extends Error {
   }
 }
 
-const taskColumns = `id, review_job_id AS reviewJobId, user_id AS userId, kind, attempt_id AS attemptId,
+const taskColumns = `id, review_job_id AS reviewJobId, user_id AS userId, kind, context_kind AS contextKind, attempt_id AS attemptId,
   day, attempt_revision AS attemptRevision, recording_id AS recordingId, stage, state, fence, attempts,
   claim_kind AS claimKind, manual_grant_sha256 AS manualGrantSha256,
   notification_epoch AS notificationEpoch, retry_epoch AS retryEpoch,
