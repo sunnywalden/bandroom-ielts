@@ -98,9 +98,12 @@ import { postmortemQa } from "./postmortem-qa";
 import { postmortemProjectManager } from "./postmortem-project-manager";
 import { meetingScripts } from "./meetings";
 
-// Base packs as authored. The meeting-parity layer (meetings.ts) composes a
-// realistic meeting simulation onto each meeting-type pack (base v1 → v2);
-// the three flagship packs already embed their meetings at v3.
+// Base packs as authored (base v1). The meeting layer (meetings.ts) owns EVERY
+// meeting script — including the three former flagships, unified in review
+// phase 4 (P2-B) — and the published version of each meeting-bearing pack
+// (single version strategy). async-message packs are solo async writing: no
+// meeting, version stays in the pack file. Composition appends the meeting and
+// sets the version; content SHA is unchanged by the phase-4 migration.
 const basePacks: ScenarioInput[] = [
   standupFullstack,
   triageQa,
