@@ -8,6 +8,13 @@
 // (five engineering lenses) and standup across all seven switchable roles.
 // Dev-cycle meetings (owner direction 2026-11-30): +test-case-review (用例评审),
 // weekly-sync (周会), retro (总结会) — two lenses each.
+// Full role matrix (owner direction 2026-11-30): every surface ships its full
+// role participation set — all seven roles for standup / kickoff /
+// requirement-clarify / weekly-sync / async-message / retro; six for
+// design-critique / triage / postmortem; five engineering lenses for
+// code-review / test-case-review / debug-help / demo. Roles participate where
+// they contribute real domain content (PM-project has no code/design/test lane;
+// PM-product has no incident/postmortem lane). interview stays deferred.
 import type { ScenarioInput } from "../scenario";
 import { standupFullstack } from "./standup-fullstack";
 import { triageQa } from "./triage-qa";
@@ -45,6 +52,50 @@ import { designCritiqueFullstack } from "./design-critique-fullstack";
 import { designCritiqueQa } from "./design-critique-qa";
 import { designCritiqueDevops } from "./design-critique-devops";
 import { designCritiqueProductManager } from "./design-critique-product-manager";
+import { kickoffProjectManager } from "./kickoff-project-manager";
+import { kickoffProductManager } from "./kickoff-product-manager";
+import { requirementClarifyFrontend } from "./requirement-clarify-frontend";
+import { requirementClarifyBackend } from "./requirement-clarify-backend";
+import { requirementClarifyDevops } from "./requirement-clarify-devops";
+import { requirementClarifyProjectManager } from "./requirement-clarify-project-manager";
+import { testCaseReviewFullstack } from "./test-case-review-fullstack";
+import { testCaseReviewFrontend } from "./test-case-review-frontend";
+import { testCaseReviewDevops } from "./test-case-review-devops";
+import { codeReviewFullstack } from "./code-review-fullstack";
+import { codeReviewQa } from "./code-review-qa";
+import { codeReviewDevops } from "./code-review-devops";
+import { weeklySyncFrontend } from "./weekly-sync-frontend";
+import { weeklySyncBackend } from "./weekly-sync-backend";
+import { weeklySyncQa } from "./weekly-sync-qa";
+import { weeklySyncDevops } from "./weekly-sync-devops";
+import { weeklySyncProductManager } from "./weekly-sync-product-manager";
+import { debugHelpFullstack } from "./debug-help-fullstack";
+import { debugHelpFrontend } from "./debug-help-frontend";
+import { debugHelpQa } from "./debug-help-qa";
+import { debugHelpDevops } from "./debug-help-devops";
+import { triageFullstack } from "./triage-fullstack";
+import { triageFrontend } from "./triage-frontend";
+import { triageBackend } from "./triage-backend";
+import { triageDevops } from "./triage-devops";
+import { triageProductManager } from "./triage-product-manager";
+import { asyncMessageFullstack } from "./async-message-fullstack";
+import { asyncMessageFrontend } from "./async-message-frontend";
+import { asyncMessageBackend } from "./async-message-backend";
+import { asyncMessageQa } from "./async-message-qa";
+import { asyncMessageProductManager } from "./async-message-product-manager";
+import { retroFullstack } from "./retro-fullstack";
+import { retroFrontend } from "./retro-frontend";
+import { retroBackend } from "./retro-backend";
+import { retroDevops } from "./retro-devops";
+import { retroProductManager } from "./retro-product-manager";
+import { demoFullstack } from "./demo-fullstack";
+import { demoFrontend } from "./demo-frontend";
+import { demoBackend } from "./demo-backend";
+import { demoDevops } from "./demo-devops";
+import { postmortemFullstack } from "./postmortem-fullstack";
+import { postmortemFrontend } from "./postmortem-frontend";
+import { postmortemQa } from "./postmortem-qa";
+import { postmortemProjectManager } from "./postmortem-project-manager";
 
 export const workplaceContent: ScenarioInput[] = [
   standupFullstack,
@@ -83,6 +134,50 @@ export const workplaceContent: ScenarioInput[] = [
   designCritiqueQa,
   designCritiqueDevops,
   designCritiqueProductManager,
+  kickoffProjectManager,
+  kickoffProductManager,
+  requirementClarifyFrontend,
+  requirementClarifyBackend,
+  requirementClarifyDevops,
+  requirementClarifyProjectManager,
+  testCaseReviewFullstack,
+  testCaseReviewFrontend,
+  testCaseReviewDevops,
+  codeReviewFullstack,
+  codeReviewQa,
+  codeReviewDevops,
+  weeklySyncFrontend,
+  weeklySyncBackend,
+  weeklySyncQa,
+  weeklySyncDevops,
+  weeklySyncProductManager,
+  debugHelpFullstack,
+  debugHelpFrontend,
+  debugHelpQa,
+  debugHelpDevops,
+  triageFullstack,
+  triageFrontend,
+  triageBackend,
+  triageDevops,
+  triageProductManager,
+  asyncMessageFullstack,
+  asyncMessageFrontend,
+  asyncMessageBackend,
+  asyncMessageQa,
+  asyncMessageProductManager,
+  retroFullstack,
+  retroFrontend,
+  retroBackend,
+  retroDevops,
+  retroProductManager,
+  demoFullstack,
+  demoFrontend,
+  demoBackend,
+  demoDevops,
+  postmortemFullstack,
+  postmortemFrontend,
+  postmortemQa,
+  postmortemProjectManager,
 ];
 export {
   standupFullstack,
@@ -121,4 +216,48 @@ export {
   designCritiqueQa,
   designCritiqueDevops,
   designCritiqueProductManager,
+  kickoffProjectManager,
+  kickoffProductManager,
+  requirementClarifyFrontend,
+  requirementClarifyBackend,
+  requirementClarifyDevops,
+  requirementClarifyProjectManager,
+  testCaseReviewFullstack,
+  testCaseReviewFrontend,
+  testCaseReviewDevops,
+  codeReviewFullstack,
+  codeReviewQa,
+  codeReviewDevops,
+  weeklySyncFrontend,
+  weeklySyncBackend,
+  weeklySyncQa,
+  weeklySyncDevops,
+  weeklySyncProductManager,
+  debugHelpFullstack,
+  debugHelpFrontend,
+  debugHelpQa,
+  debugHelpDevops,
+  triageFullstack,
+  triageFrontend,
+  triageBackend,
+  triageDevops,
+  triageProductManager,
+  asyncMessageFullstack,
+  asyncMessageFrontend,
+  asyncMessageBackend,
+  asyncMessageQa,
+  asyncMessageProductManager,
+  retroFullstack,
+  retroFrontend,
+  retroBackend,
+  retroDevops,
+  retroProductManager,
+  demoFullstack,
+  demoFrontend,
+  demoBackend,
+  demoDevops,
+  postmortemFullstack,
+  postmortemFrontend,
+  postmortemQa,
+  postmortemProjectManager,
 };

@@ -23,23 +23,41 @@ registerHooks({
 const { workplaceContent } = await import("../lib/workplace/content/index.ts");
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
 
-test("registry ships the M1+M2 lifecycle matrix (36 packs)", () => {
-  const ids = workplaceContent.map(s => s.id).sort();
-  assert.deepEqual(ids, [
-    "async-message-devops", "async-message-project-manager",
-    "code-review-backend", "code-review-frontend",
-    "debug-help-backend", "demo-product-manager",
-    "design-critique-backend", "design-critique-devops", "design-critique-frontend",
-    "design-critique-fullstack", "design-critique-product-manager", "design-critique-qa",
-    "kickoff-backend", "kickoff-devops", "kickoff-frontend", "kickoff-fullstack", "kickoff-qa",
-    "postmortem-backend", "postmortem-devops",
-    "requirement-clarify-fullstack", "requirement-clarify-product-manager", "requirement-clarify-qa",
-    "retro-project-manager", "retro-qa",
-    "standup-backend", "standup-devops", "standup-frontend", "standup-fullstack",
-    "standup-product-manager", "standup-project-manager", "standup-qa",
-    "test-case-review-backend", "test-case-review-qa", "triage-qa",
-    "weekly-sync-fullstack", "weekly-sync-project-manager",
-  ]);
+test("registry ships the full role matrix (80 packs, unique, id = surface-role)", () => {
+  assert.equal(workplaceContent.length, 80);
+  const ids = workplaceContent.map(s => s.id);
+  assert.equal(new Set(ids).size, 80, "duplicate pack ids");
+  for (const s of workplaceContent) assert.equal(s.id, `${s.surface}-${s.roleLens}`, s.id);
+});
+
+// Owner direction 2026-11-30: roles participate where they contribute real
+// domain content. PM-project has no code/design/test-content lane; PM-product
+// has no incident/postmortem lane. interview stays deferred (not day-to-day).
+const ALL_SEVEN = ["backend", "devops", "frontend", "fullstack", "product-manager", "project-manager", "qa"];
+const ENG_FIVE = ["backend", "devops", "frontend", "fullstack", "qa"];
+const PARTICIPATION = {
+  standup: ALL_SEVEN,
+  kickoff: ALL_SEVEN,
+  "requirement-clarify": ALL_SEVEN,
+  "weekly-sync": ALL_SEVEN,
+  "async-message": ALL_SEVEN,
+  retro: ALL_SEVEN,
+  "design-critique": ["backend", "devops", "frontend", "fullstack", "product-manager", "qa"],
+  triage: ["backend", "devops", "frontend", "fullstack", "product-manager", "qa"],
+  postmortem: ["backend", "devops", "frontend", "fullstack", "project-manager", "qa"],
+  "code-review": ENG_FIVE,
+  "test-case-review": ENG_FIVE,
+  "debug-help": ENG_FIVE,
+  demo: ["backend", "devops", "frontend", "fullstack", "product-manager"],
+};
+
+test("every surface ships exactly its full role participation set", () => {
+  const surfaces = new Set(workplaceContent.map(s => s.surface));
+  assert.deepEqual([...surfaces].sort(), Object.keys(PARTICIPATION).sort());
+  for (const [surface, lenses] of Object.entries(PARTICIPATION)) {
+    const got = workplaceContent.filter(s => s.surface === surface).map(s => s.roleLens).sort();
+    assert.deepEqual(got, lenses, surface);
+  }
 });
 
 test("seven switchable roles each carry at least two packs", () => {
@@ -93,9 +111,9 @@ test("triage pack includes a bug-report ticket and an evidence-based MCQ", async
   assert.equal(mcq.choices.length, 3);
 });
 
-test("kickoff covers the five engineering lenses, each with a spoken proposal turn", () => {
+test("kickoff covers all seven lenses, each with a spoken proposal turn", () => {
   const kickoffs = workplaceContent.filter(s => s.surface === "kickoff");
-  assert.deepEqual(kickoffs.map(s => s.roleLens).sort(), ["backend", "devops", "frontend", "fullstack", "qa"]);
+  assert.deepEqual(kickoffs.map(s => s.roleLens).sort(), ALL_SEVEN);
   for (const s of kickoffs) {
     assert.ok(s.tasks.some(t => t.kind === "spoken-turn"), s.id);
     assert.equal(s.rubricRef, "workplace-kickoff-v1", s.id);
@@ -107,21 +125,10 @@ test("standup covers all seven switchable roles", () => {
   assert.deepEqual(roles, ["backend", "devops", "frontend", "fullstack", "product-manager", "project-manager", "qa"]);
 });
 
-test("dev-cycle meeting surfaces each ship two complementary lenses", () => {
-  const pairs = {
-    "test-case-review": ["backend", "qa"], // dev补内部路径 + QA主持覆盖
-    "weekly-sync": ["fullstack", "project-manager"], // 工作流汇报 + 项目状态
-    "retro": ["project-manager", "qa"], // 主持闭环 + 质量视角贡献
-  };
-  for (const [surface, lenses] of Object.entries(pairs)) {
-    const got = workplaceContent.filter(s => s.surface === surface).map(s => s.roleLens).sort();
-    assert.deepEqual(got, lenses, surface);
+test("every pack's rubricRef matches its surface convention", () => {
+  for (const s of workplaceContent) {
+    assert.equal(s.rubricRef, `workplace-${s.surface}-v1`, s.id);
   }
-});
-
-test("design critique covers six lenses, each with a distinct review angle", () => {
-  const got = workplaceContent.filter(s => s.surface === "design-critique").map(s => s.roleLens).sort();
-  assert.deepEqual(got, ["backend", "devops", "frontend", "fullstack", "product-manager", "qa"]);
 });
 
 test("each scenario's register ladders have all three rungs", () => {
