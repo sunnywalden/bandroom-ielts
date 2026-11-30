@@ -17,6 +17,8 @@ export const SURFACES = [
   "standup", "code-review", "debug-help", "async-message",
   // Frequent.
   "requirement-clarify", "triage",
+  // Per-project lifecycle events every role attends (owner decision 2026-11-30).
+  "kickoff",
   // Secondary / low-frequency (deferred; interview is NOT day-to-day).
   "demo", "interview", "postmortem", "design-critique",
 ] as const;
