@@ -60,11 +60,23 @@
 - 生产核验：unauth 302；页面 chunk 与构建字节一致；目录 80 id、
   与统一后构建零 SHA 差异（无需重新发布，符合不可变红线）。
 
-## 验收状态与待 owner 一步
+## 验收状态：完成（含 owner 授权的生产端到端）
 
 三阶段均已部署并数据面核验；每阶段开 24h 观察窗（launchd 评估，
-verdict 只在窗口结束后写）。功能验收已含真实模型 trial（阶段三）。
-剩余一项需 owner 本人：Access 登录墙按技能规则不可绕过——owner 登录
-生产 /workplace 后可做目视验收（阶梯 UI / 难度筛选 / 标准对照面板），
-并提交一次真实录音 attempt 验证生产 runner 的新反馈管线端到端。
-服务令牌在 learner 路由的 fail-closed（owner_scope_required）已验证正确。
+verdict 只在窗口结束后写）。服务令牌在 learner 路由的 fail-closed
+（owner_scope_required）已验证正确。
+
+**Owner 授权 PAT 后的生产验收（2026-11-30）：**
+- 目视（headless Chrome + owner PAT，真实目录）：地图阶梯条 + 角色/难度
+  chips + 80 卡片阶段徽章；高阶筛选精确 19 卡；旗舰详情三段式 + 问答强化
+  「会议子模式」标注 + 常用搭配 + 成功标准；会议练习页模拟徽章/移动标签/
+  TTS 按钮/诚实注记。截图：../acceptance-review-phases-20261130/wp-accept-*.png。
+- 真实录音 attempt 端到端：qwen3-tts-flash 合成学习者回答 →
+  /api/workplace/recording（purpose-bound, turn 3）→ attempt
+  standup-backend@v5 meeting act → **生产 runner（multi_tenant 队列路径，
+  阶段三新代码）** 评审 → 反馈四条 successCriteria 逐条原文 + 三态观察
+  （含诚实的「部分观察」）+ 转录引文 + registerLadders 三档改写 +
+  已校准韵律观察；criteria gaps=[]；无 band/无水平声称/无虚构同事。
+  全文：../acceptance-review-phases-20261130/live-attempt-feedback.log。
+- 验收用 PAT 已撤销（owner console 清理其余同标签令牌）；临时凭据服务器
+  与验收浏览器已关闭，PAT 文件已删除。
