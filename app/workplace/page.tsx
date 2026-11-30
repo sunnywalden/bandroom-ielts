@@ -12,13 +12,13 @@ import './workplace.css';
 
 const TIERS: { label: string; cls: string; surfaces: string[] }[] = [
   { label: '每日高频', cls: 'daily', surfaces: ['standup', 'code-review', 'debug-help', 'async-message'] },
-  { label: '高频', cls: 'freq', surfaces: ['requirement-clarify', 'triage', 'kickoff'] },
-  { label: '次要 · 低频', cls: 'low', surfaces: ['demo', 'interview', 'postmortem', 'design-critique'] },
+  { label: '高频', cls: 'freq', surfaces: ['requirement-clarify', 'triage', 'kickoff', 'test-case-review', 'weekly-sync'] },
+  { label: '次要 · 低频', cls: 'low', surfaces: ['demo', 'interview', 'postmortem', 'design-critique', 'retro'] },
 ];
 const SURFACE_ZH: Record<string, string> = {
   standup: '每日站会', 'code-review': 'Code Review 评论', 'debug-help': '求助 Debugging',
-  'async-message': '异步消息', 'requirement-clarify': '需求澄清', triage: 'Triage / 报 Bug',
-  kickoff: '项目动员会',
+  'async-message': '异步消息', 'requirement-clarify': '需求澄清 / 评审', triage: 'Triage / 报 Bug',
+  kickoff: '项目动员会', 'test-case-review': '用例评审', 'weekly-sync': '周会', retro: '总结会 / Retro',
   demo: 'Feature Demo', interview: '技术面试', postmortem: 'Incident Postmortem', 'design-critique': '设计评审',
 };
 const ROLE_ZH: Record<string, string> = {

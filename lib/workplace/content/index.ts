@@ -6,6 +6,8 @@
 // project-manager / product-manager): requirement → design → build → test →
 // release → retro. M2 continuation (owner decision 2026-11-30): +kickoff surface
 // (five engineering lenses) and standup across all seven switchable roles.
+// Dev-cycle meetings (owner direction 2026-11-30): +test-case-review (用例评审),
+// weekly-sync (周会), retro (总结会) — two lenses each.
 import type { ScenarioInput } from "../scenario";
 import { standupFullstack } from "./standup-fullstack";
 import { triageQa } from "./triage-qa";
@@ -32,6 +34,12 @@ import { standupBackend } from "./standup-backend";
 import { standupQa } from "./standup-qa";
 import { standupDevops } from "./standup-devops";
 import { standupProductManager } from "./standup-product-manager";
+import { testCaseReviewQa } from "./test-case-review-qa";
+import { testCaseReviewBackend } from "./test-case-review-backend";
+import { weeklySyncProjectManager } from "./weekly-sync-project-manager";
+import { weeklySyncFullstack } from "./weekly-sync-fullstack";
+import { retroProjectManager } from "./retro-project-manager";
+import { retroQa } from "./retro-qa";
 
 export const workplaceContent: ScenarioInput[] = [
   standupFullstack,
@@ -59,6 +67,12 @@ export const workplaceContent: ScenarioInput[] = [
   standupQa,
   standupDevops,
   standupProductManager,
+  testCaseReviewQa,
+  testCaseReviewBackend,
+  weeklySyncProjectManager,
+  weeklySyncFullstack,
+  retroProjectManager,
+  retroQa,
 ];
 export {
   standupFullstack,
@@ -86,4 +100,10 @@ export {
   standupQa,
   standupDevops,
   standupProductManager,
+  testCaseReviewQa,
+  testCaseReviewBackend,
+  weeklySyncProjectManager,
+  weeklySyncFullstack,
+  retroProjectManager,
+  retroQa,
 };
