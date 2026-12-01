@@ -199,11 +199,38 @@ test("every switchable role spans the full difficulty gradient", () => {
   }
 });
 
-test("gradient republish versions: meetings v5, flagships v6, solo async v2", () => {
+const COHERENCE_FIXED_V6 = new Set([
+  "standup-fullstack", "standup-qa", "standup-devops",
+  "standup-project-manager", "standup-product-manager",
+  "weekly-sync-project-manager", "retro-project-manager",
+]);
+
+test("republish versions: flagships + coherence-fixed meetings v6, other meetings v5, solo async v2", () => {
   for (const s of workplaceContent) {
     if (s.surface === "async-message") assert.equal(s.version, "v2", s.id);
-    else if (s.tasks.some(t => t.kind === "conversation")) assert.equal(s.version, "v6", s.id);
+    else if (s.tasks.some(t => t.kind === "conversation") || COHERENCE_FIXED_V6.has(s.id)) assert.equal(s.version, "v6", s.id);
     else assert.equal(s.version, "v5", s.id);
+  }
+});
+
+test("meeting coherence lint: no handoff after learner act, no self-addressed role, learner questions ask", () => {
+  const handoffRe = /\b(over to you|your turn|your update|you want to start|kick us off)\b/i;
+  for (const s of workplaceContent) {
+    const meeting = s.tasks.find(t => t.kind === "meeting");
+    if (!meeting) continue;
+    const turns = meeting.turns;
+    for (let i = 0; i < turns.length; i++) {
+      const turn = turns[i];
+      if (turn.kind !== "say") continue;
+      if (i > 0 && turns[i - 1].kind === "act") {
+        assert.ok(!handoffRe.test(turn.en), `${s.id} turn ${i} hands off floor after learner already acted: ${turn.en}`);
+      }
+      if (turn.move === "question" && turn.to === "learner") {
+        assert.ok(turn.en.includes("?"), `${s.id} turn ${i} learner-targeted question missing '?': ${turn.en}`);
+      }
+      const selfCallRe = new RegExp(`(?:^|[.?!—]\\s*|\\bAnd\\s+)${turn.role.replace("-", "[- ]")}(?:,\\s+(?:where|what|how|your|can|do|are|have)|\\s+[—–-])`, "i");
+      assert.ok(!selfCallRe.test(turn.en), `${s.id} turn ${i} role "${turn.role}" addresses itself: ${turn.en}`);
+    }
   }
 });
 

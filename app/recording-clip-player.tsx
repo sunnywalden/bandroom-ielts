@@ -1,10 +1,10 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 
-type Props = {recordingId:string; startMs:number; endMs?:number; anchorMs?:number; label:string};
+type Props = {recordingId:string; startMs:number; endMs?:number; anchorMs?:number; label:string; endpoint?:string};
 
 // The clip uses timestamps on the original recording timeline.
-export default function RecordingClipPlayer({recordingId,startMs,endMs,anchorMs,label}:Props) {
+export default function RecordingClipPlayer({recordingId,startMs,endMs,anchorMs,label,endpoint='/api/audio'}:Props) {
   const audio=useRef<HTMLAudioElement>(null);
   const playback=useRef<symbol|null>(null);
   const stopTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -74,7 +74,7 @@ export default function RecordingClipPlayer({recordingId,startMs,endMs,anchorMs,
   }
   const active=status==='loading'||status==='playing';
   return <div className="clip-player">
-    <audio ref={audio} src={'/api/audio?id='+encodeURIComponent(recordingId)} preload="none"
+    <audio ref={audio} src={endpoint+'?id='+encodeURIComponent(recordingId)} preload="none"
       onPlaying={playing} onSeeked={tick} onTimeUpdate={tick} onEnded={stop} onError={fail}/>
     <button type="button" className="secondary" onClick={togglePlayback}>
       {active?'停止回听':status==='error'?'重试回听 '+label:'回听 '+label}
