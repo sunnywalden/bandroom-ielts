@@ -6,6 +6,7 @@
 // rubricRef come from the published scenario (server-authoritative), never from
 // the client submission.
 import type { ConversationTurn, MeetingTurn, WorkplaceScenario, WorkplaceTask } from "./scenario";
+import type { CustomMeetingContext } from "./custom-context";
 
 export type WorkplaceReviewContext = {
   contextKind: "workplace";
@@ -19,6 +20,9 @@ export type WorkplaceReviewContext = {
   registerLadders: WorkplaceScenario["registerLadders"];
   taskKind: WorkplaceTask["kind"];
   taskBrief: string;
+  // Phase C4 (V3.0): optional sanitized learner-supplied context for tomorrow's
+  // actual meeting. Untrusted data only — never overrides successCriteria.
+  customBrief?: CustomMeetingContext;
   genre?: string;
   wordRange?: [number, number];
   structureHints?: string[];
@@ -48,7 +52,12 @@ export type WorkplaceReviewContext = {
   };
 };
 
-export function workplaceReviewContext(scenario: WorkplaceScenario, taskIndex: number, turnIndex?: number): WorkplaceReviewContext {
+export function workplaceReviewContext(
+  scenario: WorkplaceScenario,
+  taskIndex: number,
+  turnIndex?: number,
+  customContext?: CustomMeetingContext,
+): WorkplaceReviewContext {
   const task = scenario.tasks[taskIndex];
   if (!task) throw new Error("workplace_task_index_out_of_range");
   const base = {
@@ -62,6 +71,7 @@ export function workplaceReviewContext(scenario: WorkplaceScenario, taskIndex: n
     ...(scenario.collocations.length ? { collocations: scenario.collocations } : {}),
     registerLadders: scenario.registerLadders,
     taskKind: task.kind,
+    ...(customContext ? { customBrief: customContext } : {}),
   };
   if (task.kind === "meeting") {
     if (turnIndex === undefined || !Number.isInteger(turnIndex)) throw new Error("workplace_meeting_turn_required");

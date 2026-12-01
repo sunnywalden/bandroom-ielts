@@ -32,6 +32,7 @@ const fixtures = [];
 for (const id of ['async-message-backend', 'standup-backend', 'standup-frontend']) {
   fixtures.push(await parseScenario(workplaceContent.find(s => s.id === id)));
 }
+const releaseGateQaFixture = await parseScenario(workplaceContent.find(s => s.id === 'release-gate-qa'));
 
 const require = createRequire(import.meta.url);
 const wrangler = createRequire(require.resolve('wrangler/package.json'));
@@ -50,12 +51,22 @@ const { createRoot } = await import('react-dom/client');
 const { default: Workplace } = await import('../.sites-runtime/tests/workplace-page.mjs');
 
 const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-let root, calls, attemptBodies, statePuts, feedbackReady, customFeedbackResponse, customStatePayload;
+let root, calls, attemptBodies, statePuts, assignedPosts, mockAssignments, customCatalog, feedbackReady, customFeedbackResponse, customStatePayload;
 const realFetch = globalThis.fetch;
 const mockFetch = async (url, init = {}) => {
   calls.push([String(url), init]);
   if (String(url) === '/api/state') return response(200, customStatePayload ?? { account: 'owner-test', revision: 3 });
-  if (String(url) === '/api/workplace/catalog') return response(200, { scenarios: fixtures });
+  if (String(url) === '/api/workplace/catalog') return response(200, { scenarios: customCatalog ?? fixtures });
+  if (String(url).startsWith('/api/workplace/assignments')) {
+    if (init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      assignedPosts.push(body);
+      const assigned = { ...body, assignedAt: '2026-12-01T00:00:00Z' };
+      mockAssignments.push(assigned);
+      return response(200, { assigned });
+    }
+    return response(200, { assignments: mockAssignments });
+  }
   if (String(url) === '/api/workplace/state') {
     const body = JSON.parse(init.body);
     statePuts.push(body);
@@ -89,6 +100,9 @@ beforeEach(() => {
   calls = [];
   attemptBodies = [];
   statePuts = [];
+  assignedPosts = [];
+  mockAssignments = [];
+  customCatalog = null;
   feedbackReady = true;
   customFeedbackResponse = null;
   customStatePayload = null;
@@ -398,4 +412,59 @@ test('Phase B4: personal phrasebook saves phrases via PUT /api/workplace/state a
   assert.ok(text().includes('我的上会句库'), 'phrasebook tab opens');
   await click(button('移除'));
   assert.ok(text().includes('还没有收藏句式'), 'phrase removed cleanly');
+});
+
+test('Phase C3: weekly rehearsal pack generates role-matched assignments and launches 5-minute quick prep', async () => {
+  await mount();
+  assert.ok(text().includes('本周排练包'), 'weekly rehearsal pack bar rendered on map');
+  await click(button(/一键生成本周 3 场排练/));
+  assert.ok(assignedPosts.length >= 1, 'POST /api/workplace/assignments called');
+  assert.ok(text().includes('待排练'), 'assigned cards appear in weekly strip');
+  // Launch 5-minute quick prep straight from the weekly strip
+  await click(button(/5 分钟磨枪/));
+  assert.ok(text().includes('5 分钟临阵磨枪'), 'quick prep view opened');
+  assert.ok(text().includes('Step 1 · 1 分钟听顺核心 3 句'), 'step 1 phrases shown');
+  assert.ok(text().includes('Step 2 · 2 分钟热身开口'), 'step 2 spoken recorder shown');
+  assert.ok(text().includes('Step 3 · 明天上会小抄卡'), 'step 3 copyable cheat card shown');
+  assert.ok(button(/复制上会小抄/), 'one-click copy cheat sheet button');
+});
+
+test('Phase C2 & C4: release-signoff studio chrome and fail-closed sanitized custom meeting context', async () => {
+  customCatalog = [...fixtures, releaseGateQaFixture];
+  const setInput = async (selector, value) => {
+    const el = document.querySelector(selector);
+    assert.ok(el, `input not found: ${selector}`);
+    const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => {
+      setter.call(el, value);
+      el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await flush();
+  };
+  await mount();
+  const qaCard = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('发布 Go/No-Go 门禁'));
+  assert.ok(qaCard, 'new Phase C release-gate surface renders on map');
+  await click(qaCard);
+  await click(button(/异步写作/));
+  assert.ok(text().includes('Release Go/No-Go Sign-off'), 'release-signoff writing chrome renders');
+  await click(button(/\+ Decision: Conditional Go/));
+
+  // Enter unsanitized email in custom context drawer -> client blocks submit with warning
+  await setInput('input[aria-label="自定义会议主题"]', 'Sync with qa@corp.com on release');
+  await setInput('input[aria-label="自定义会议目标"]', 'Approve conditional go');
+  assert.ok(text().includes('脱敏校验未通过'), 'client privacy guard warns on email');
+  assert.equal(button(/提交并获取反馈/).disabled, true, 'submit disabled while custom context fails privacy guard');
+
+  // Replace with clean sanitized context -> passes guard and submits customContext
+  await setInput('input[aria-label="自定义会议主题"]', 'Payment release Go/No-Go with Backend Lead');
+  await setInput('input[aria-label="自定义风险或请求"]', 'One known cosmetic bug; rollback under 5m');
+  assert.ok(text().includes('脱敏校验通过'), 'clean custom context passes client guard');
+  await click(button(/提交并获取反馈/));
+  assert.equal(attemptBodies.length, 1);
+  assert.deepEqual(attemptBodies[0].customContext, {
+    topic: 'Payment release Go/No-Go with Backend Lead',
+    goal: 'Approve conditional go',
+    riskOrAsk: 'One known cosmetic bug; rollback under 5m',
+  });
+  assert.ok(text().includes('本次排练附带了你自填的脱敏会议背景'), 'honesty badge shown in feedback');
 });

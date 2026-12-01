@@ -69,7 +69,57 @@ export const WORKPLACE_SURFACE_ZH: Record<string, string> = {
   'async-message': '异步消息', 'requirement-clarify': '需求澄清 / 评审', triage: 'Triage / 报 Bug',
   kickoff: '项目动员会', 'test-case-review': '用例评审', 'weekly-sync': '周会', retro: '总结会 / Retro',
   demo: 'Feature Demo', interview: '技术面试', postmortem: 'Incident Postmortem', 'design-critique': '设计评审',
+  escalation: '风险升级与延期', 'stakeholder-pushback': '干系人推回与博弈', 'release-gate': '发布 Go/No-Go 门禁',
+  'customer-discovery': '用户访谈与体感复盘', facilitation: '会议控场与打断', 'dependency-sync': '跨组依赖协商',
+  'metric-storytelling': '数据与实验叙事',
 };
+
+export type WeeklyAssignment = {
+  id?: string;
+  scenarioId: string;
+  scenarioVersion: string;
+  weekKey: string;
+  assignedAt?: string;
+};
+
+/** Return ISO-8601 week key in UTC, e.g. "2026-W49". */
+export function currentIsoWeekKey(now: Date = new Date()): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+/** Pick up to 3 role-matched scenarios spanning foundation → working → advanced, preferring unpracticed packs first. */
+export function recommendWeeklyPack<T extends { id: string; roleLens: string; level?: string }>(
+  scenarios: T[],
+  role: string,
+  practicedIds: Set<string>,
+): T[] {
+  const pool = role && role !== 'all'
+    ? scenarios.filter(s => s.roleLens === role)
+    : scenarios;
+  if (!pool.length) return [];
+  const chosen: T[] = [];
+  const used = new Set<string>();
+  const pickFrom = (candidates: T[]) => {
+    const fresh = candidates.find(c => !used.has(c.id) && !practicedIds.has(c.id));
+    const hit = fresh ?? candidates.find(c => !used.has(c.id));
+    if (hit) {
+      chosen.push(hit);
+      used.add(hit.id);
+    }
+  };
+  for (const lv of ['foundation', 'working', 'advanced']) {
+    pickFrom(pool.filter(s => s.level === lv));
+  }
+  while (chosen.length < 3 && chosen.length < pool.length) {
+    pickFrom(pool);
+  }
+  return chosen;
+}
 
 export const WORKPLACE_ROLE_ZH: Record<string, string> = {
   fullstack: '全栈工程师', architect: '架构师', qa: '测试工程', pm: '产品经理', designer: 'UI 设计师',

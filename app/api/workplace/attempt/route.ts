@@ -9,6 +9,7 @@ import { requireUserScope } from "@/lib/route-guard";
 import { requireWorkplace } from "@/lib/workplace/entitlement";
 import { readScenario } from "@/lib/workplace/catalog";
 import { workplaceReviewContext } from "@/lib/workplace/review-context";
+import { validateCustomContext, type CustomMeetingContext } from "@/lib/workplace/custom-context";
 import { checkSubmissionQuota, checkQueueDepth, QuotaError, quotaEnabled, quotaResponse } from "@/lib/quota";
 import { consentGate, crossOrigin, json, limitedBody } from "../../shared";
 
@@ -26,10 +27,12 @@ const bodySpec = z.strictObject({
   scenarioId: z.string().trim().min(1).max(120),
   scenarioVersion: z.string().trim().min(1).max(40),
   taskIndex: z.number().int().min(0).max(5),
-  // Conversation simulation: which learner turn of the script this attempt is.
-  turnIndex: z.number().int().min(0).max(11).optional(),
+  // Conversation / meeting simulation: which learner turn of the script this attempt is.
+  turnIndex: z.number().int().min(0).max(15).optional(),
   response: z.string().max(20000).optional(),
   recordingId: z.string().trim().min(1).max(200).optional(),
+  // Phase C4 (V3.0): optional sanitized custom context for tomorrow's meeting.
+  customContext: z.unknown().optional(),
 });
 
 export async function POST(request: Request) {
@@ -81,6 +84,14 @@ export async function POST(request: Request) {
   if (isSpoken && !input.recordingId) return json({ error: "recording_required" }, 422);
   if (!isSpoken && !input.response) return json({ error: "response_required" }, 422);
 
+  // Phase C4 fail-closed sanitization for optional learner-supplied custom context.
+  let customBrief: CustomMeetingContext | undefined;
+  if (input.customContext !== undefined && input.customContext !== null) {
+    const checked = validateCustomContext(input.customContext);
+    if (!checked.ok) return json({ error: checked.code, message: checked.message }, 422);
+    customBrief = checked.value;
+  }
+
   // Recording integrity + consent (workplace R2 prefix, purpose-bound metadata).
   let recording: { sha256: string; bytes: number } | undefined;
   if (input.recordingId) {
@@ -114,14 +125,14 @@ export async function POST(request: Request) {
     title: scenario.id,
     kind: (task.kind === "clarify-mcq" ? "objective" : "subjective") as "objective" | "subjective",
     response: input.response ?? "",
-    conditions: JSON.stringify({ scenarioId: scenario.id, scenarioVersion: scenario.version, taskIndex: input.taskIndex, ...(input.turnIndex !== undefined ? { turnIndex: input.turnIndex } : {}) }),
+    conditions: JSON.stringify({ scenarioId: scenario.id, scenarioVersion: scenario.version, taskIndex: input.taskIndex, ...(input.turnIndex !== undefined ? { turnIndex: input.turnIndex } : {}), ...(customBrief ? { hasCustomBrief: true } : {}) }),
     evidence: input.response ?? "",
     ...(input.recordingId && { recordingId: input.recordingId }),
   };
 
   // Merge ONLY the workplace namespace; preserve all IELTS progress fields.
   const mergedState = { ...(prior?.state as Record<string, unknown> ?? {}), workplace: input.workplace };
-  const context = workplaceReviewContext(scenario, input.taskIndex, input.turnIndex);
+  const context = workplaceReviewContext(scenario, input.taskIndex, input.turnIndex, customBrief);
 
   const result = await submitReview(user.userId, input.submissionKey, requestHash, input.revision, mergedState, {
     sourceId: attemptId,

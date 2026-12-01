@@ -22,21 +22,22 @@ registerHooks({
 
 const { workplaceContent } = await import("../lib/workplace/content/index.ts");
 const { meetingScripts } = await import("../lib/workplace/content/meetings.ts");
+const { phaseCPacks } = await import("../lib/workplace/content/phase-c-packs.ts");
 const { standupFrontend } = await import("../lib/workplace/content/standup-frontend.ts");
 const { kickoffBackend } = await import("../lib/workplace/content/kickoff-backend.ts");
 const { designCritiqueBackend } = await import("../lib/workplace/content/design-critique-backend.ts");
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
 
-test("registry ships the full role matrix (80 packs, unique, id = surface-role)", () => {
-  assert.equal(workplaceContent.length, 80);
+test("registry ships the full role matrix (99 packs, unique, id = surface-role)", () => {
+  assert.equal(workplaceContent.length, 99);
   const ids = workplaceContent.map(s => s.id);
-  assert.equal(new Set(ids).size, 80, "duplicate pack ids");
+  assert.equal(new Set(ids).size, 99, "duplicate pack ids");
   for (const s of workplaceContent) assert.equal(s.id, `${s.surface}-${s.roleLens}`, s.id);
 });
 
-// Owner direction 2026-11-30: roles participate where they contribute real
-// domain content. PM-project has no code/design/test-content lane; PM-product
-// has no incident/postmortem lane. interview stays deferred (not day-to-day).
+// Owner direction 2026-11-30 + UX Phase C2 expansion (2026-12-01):
+// roles participate where they contribute real domain content across 13 core
+// lifecycle surfaces + 7 high-leverage role-depth surfaces (99 packs total).
 const ALL_SEVEN = ["backend", "devops", "frontend", "fullstack", "product-manager", "project-manager", "qa"];
 const ENG_FIVE = ["backend", "devops", "frontend", "fullstack", "qa"];
 const PARTICIPATION = {
@@ -53,6 +54,14 @@ const PARTICIPATION = {
   "test-case-review": ENG_FIVE,
   "debug-help": ENG_FIVE,
   demo: ["backend", "devops", "frontend", "fullstack", "product-manager"],
+  // Phase C2 high-leverage role-depth surfaces (+19 packs)
+  escalation: ["backend", "devops", "project-manager", "qa"],
+  "stakeholder-pushback": ["backend", "frontend", "fullstack", "product-manager", "project-manager"],
+  "release-gate": ["devops", "fullstack", "product-manager", "project-manager", "qa"],
+  "customer-discovery": ["frontend", "product-manager"],
+  facilitation: ["project-manager"],
+  "dependency-sync": ["project-manager"],
+  "metric-storytelling": ["product-manager"],
 };
 
 test("every surface ships exactly its full role participation set", () => {
@@ -64,12 +73,19 @@ test("every surface ships exactly its full role participation set", () => {
   }
 });
 
-test("seven switchable roles each carry at least two packs", () => {
-  const roles = ["frontend", "backend", "fullstack", "qa", "devops", "project-manager", "product-manager"];
-  for (const role of roles) {
+test("seven switchable roles meet Phase C2 depth targets (Dev=15, QA=14, PdM=13, PM=12)", () => {
+  const expected = {
+    frontend: 15, backend: 15, fullstack: 15, devops: 15,
+    qa: 14, "product-manager": 13, "project-manager": 12,
+  };
+  for (const [role, want] of Object.entries(expected)) {
     const count = workplaceContent.filter(s => s.roleLens === role).length;
-    assert.ok(count >= 2, `${role} has ${count} packs`);
+    assert.equal(count, want, `${role} expected ${want} packs, got ${count}`);
   }
+  const pmWriting = workplaceContent.filter(s => s.roleLens === "project-manager" && s.tasks.some(t => t.kind === "written-artifact")).length;
+  assert.ok(pmWriting >= 8, `PM writing expected >=8, got ${pmWriting}`);
+  const qaSignoff = workplaceContent.find(s => s.id === "release-gate-qa");
+  assert.ok(qaSignoff?.tasks.some(t => t.kind === "written-artifact" && t.genre === "release-signoff"), "QA release-signoff genre");
 });
 
 test("content covers the product-development lifecycle surfaces", () => {
@@ -143,12 +159,14 @@ test("each scenario's register ladders have all three rungs", () => {
   }
 });
 
-test("flagship packs carry conversation drills and realistic meetings (v6)", () => {
-  const flagships = ["design-critique-backend", "kickoff-backend", "standup-frontend"];
+test("all seven switchable roles carry dedicated multi-role conversation Q&A drills", () => {
   const convs = workplaceContent.filter(s => s.tasks.some(t => t.kind === "conversation"));
-  assert.deepEqual(convs.map(s => s.id).sort(), flagships);
+  assert.ok(convs.length >= 11, `expected >=11 conversation drills, got ${convs.length}`);
+  const coveredRoles = new Set(convs.map(s => s.roleLens));
+  for (const role of ALL_SEVEN) {
+    assert.ok(coveredRoles.has(role), `${role} missing conversation Q&A drill`);
+  }
   for (const s of convs) {
-    assert.equal(s.version, "v6", s.id);
     const t = s.tasks.find(x => x.kind === "conversation");
     const speaking = new Set(t.turns.filter(x => x.kind === "counterpart").map(x => x.role));
     assert.ok(speaking.size >= 2, `${s.id} needs ≥2 counterpart roles`);
@@ -157,7 +175,7 @@ test("flagship packs carry conversation drills and realistic meetings (v6)", () 
 
 test("every meeting runs a real flow with a learner Q&A exchange", () => {
   const meetings = workplaceContent.filter(s => s.tasks.some(t => t.kind === "meeting"));
-  assert.ok(meetings.length >= 73, `expected ≥73 meetings, got ${meetings.length}`);
+  assert.equal(meetings.length, 92, `expected 92 meetings, got ${meetings.length}`);
   for (const s of meetings) {
     const t = s.tasks.find(x => x.kind === "meeting");
     assert.equal(t.turns[0].move, "open", s.id);
@@ -172,6 +190,25 @@ test("every meeting runs a real flow with a learner Q&A exchange", () => {
   }
 });
 
+// Phase C1 permanent content quality gates: rich realistic spoken turns & active questioning.
+test("Phase C1 quality gates: meetings average >=40 words/say and >=50% include learner act/ask", () => {
+  const meetings = workplaceContent.filter(s => s.tasks.some(t => t.kind === "meeting"));
+  let sayWords = 0, sayCount = 0, withAsk = 0;
+  for (const s of meetings) {
+    const t = s.tasks.find(x => x.kind === "meeting");
+    if (t.turns.some(x => x.kind === "act" && x.expect === "ask")) withAsk++;
+    for (const turn of t.turns) {
+      if (turn.kind !== "say") continue;
+      sayWords += turn.en.trim().split(/\s+/).length;
+      sayCount++;
+    }
+  }
+  const avgWords = sayWords / sayCount;
+  const askRatio = withAsk / meetings.length;
+  assert.ok(avgWords >= 40, `avg words/say dropped to ${avgWords.toFixed(2)} (< 40)`);
+  assert.ok(askRatio >= 0.5, `act/ask coverage dropped to ${(askRatio * 100).toFixed(1)}% (< 50%)`);
+});
+
 // Design review P1-B: difficulty gradient. Every pack carries a level from the
 // documented surface rubric; each switchable role gets a foundation→advanced path.
 test("every pack carries a valid difficulty level", () => {
@@ -179,8 +216,8 @@ test("every pack carries a valid difficulty level", () => {
   for (const s of workplaceContent) assert.ok(levels.includes(s.level), `${s.id}: ${s.level}`);
   const count = lv => workplaceContent.filter(s => s.level === lv).length;
   assert.equal(count("foundation"), 14); // standup 7 + async-message 7
-  assert.equal(count("working"), 47);
-  assert.equal(count("advanced"), 19); // kickoff 7 + design-critique 6 + postmortem 6
+  assert.equal(count("working"), 52);
+  assert.equal(count("advanced"), 33);
 });
 
 test("level rubric is surface-consistent and documented", async () => {
@@ -189,6 +226,7 @@ test("level rubric is surface-consistent and documented", async () => {
   assert.equal(SURFACE_LEVEL.standup, "foundation");
   assert.equal(SURFACE_LEVEL["code-review"], "working");
   assert.equal(SURFACE_LEVEL.kickoff, "advanced");
+  assert.equal(SURFACE_LEVEL["release-gate"], "advanced");
 });
 
 test("every switchable role spans the full difficulty gradient", () => {
@@ -199,17 +237,13 @@ test("every switchable role spans the full difficulty gradient", () => {
   }
 });
 
-const COHERENCE_FIXED_V6 = new Set([
-  "standup-fullstack", "standup-qa", "standup-devops",
-  "standup-project-manager", "standup-product-manager",
-  "weekly-sync-project-manager", "retro-project-manager",
-]);
+const PHASE_C_IDS = new Set(phaseCPacks.map(p => p.id));
 
-test("republish versions: flagships + coherence-fixed meetings v6, other meetings v5, solo async v2", () => {
+test("republish versions: 73 upgraded lifecycle meetings v7, 19 new Phase C packs v1, 7 solo async v2", () => {
   for (const s of workplaceContent) {
     if (s.surface === "async-message") assert.equal(s.version, "v2", s.id);
-    else if (s.tasks.some(t => t.kind === "conversation") || COHERENCE_FIXED_V6.has(s.id)) assert.equal(s.version, "v6", s.id);
-    else assert.equal(s.version, "v5", s.id);
+    else if (PHASE_C_IDS.has(s.id)) assert.equal(s.version, "v1", s.id);
+    else assert.equal(s.version, "v7", s.id);
   }
 });
 
@@ -246,9 +280,9 @@ test("meeting parity: every meeting-type surface ships a meeting for each role",
 // Review phase 4 (P2-B): single architecture — every meeting lives in the
 // composition layer; no pack file embeds one. Single version strategy: the
 // meeting layer owns the published version of every meeting-bearing pack.
-test("all 73 meetings live in the composition layer, none embedded", () => {
-  assert.equal(Object.keys(meetingScripts).length, 73);
-  for (const base of [standupFrontend, kickoffBackend, designCritiqueBackend]) {
+test("all 92 meetings live in the composition layer, none embedded", () => {
+  assert.equal(Object.keys(meetingScripts).length, 92);
+  for (const base of [standupFrontend, kickoffBackend, designCritiqueBackend, ...phaseCPacks]) {
     assert.ok(!base.tasks.some(t => t.kind === "meeting"), `${base.id} still embeds a meeting`);
     assert.equal(base.version, "v1", `${base.id} base version`);
     const composed = workplaceContent.find(s => s.id === base.id);
@@ -256,7 +290,7 @@ test("all 73 meetings live in the composition layer, none embedded", () => {
     assert.equal(composed.version, meetingScripts[base.id].version, base.id);
   }
   const meetingPacks = workplaceContent.filter(s => s.tasks.some(t => t.kind === "meeting"));
-  assert.equal(meetingPacks.length, 73);
+  assert.equal(meetingPacks.length, 92);
   for (const s of meetingPacks) {
     assert.ok(meetingScripts[s.id], `${s.id} missing from meeting layer`);
     assert.equal(s.version, meetingScripts[s.id].version, `${s.id} version not owned by meeting layer`);

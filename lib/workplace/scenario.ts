@@ -24,6 +24,9 @@ export const SURFACES = [
   "test-case-review", "weekly-sync", "retro",
   // Secondary / low-frequency (deferred; interview is NOT day-to-day).
   "demo", "interview", "postmortem", "design-critique",
+  // Phase C2 high-leverage role-depth surfaces (owner approved 2026-12-01).
+  "escalation", "stakeholder-pushback", "release-gate",
+  "customer-discovery", "facilitation", "dependency-sync", "metric-storytelling",
 ] as const;
 export type Surface = typeof SURFACES[number];
 
@@ -37,7 +40,7 @@ export const ROLE_LENSES = [
 export type RoleLens = typeof ROLE_LENSES[number];
 
 export const WRITING_GENRES = [
-  "status-update", "ticket", "prd-summary", "review-comment", "incident-note", "postmortem",
+  "status-update", "ticket", "prd-summary", "review-comment", "incident-note", "postmortem", "release-signoff",
 ] as const;
 export type WritingGenre = typeof WRITING_GENRES[number];
 
