@@ -25,6 +25,7 @@ const {
   sortTierScenarios,
   stageStatusLabel,
 } = await import("../app/workplace/feedback-view.ts");
+const { summarizeWorkplaceProgress } = await import("../app/workplace/workplace-types.ts");
 
 const REAL_PROD_FEEDBACK = `一、评估
 
@@ -129,4 +130,26 @@ test("stageStatusLabel returns human-readable Chinese status across stages", () 
   assert.ok(stageStatusLabel("running", "acoustic", "speaking").includes("分析声学与节奏"));
   assert.ok(stageStatusLabel("running", "explain", "text").includes("对照任务标准"));
   assert.ok(stageStatusLabel("done").includes("已完成"));
+});
+
+test("summarizeWorkplaceProgress aggregates observable attempts and subjective readiness honestly", () => {
+  const summary = summarizeWorkplaceProgress({
+    recentAttempts: [
+      { attemptId: "a1", scenarioId: "standup-backend", surface: "standup", roleLens: "backend", taskIndex: 0, criteriaSummary: { observed: 3, partial: 1, unobserved: 0 }, at: "2026-12-01T01:00:00Z" },
+      { attemptId: "a2", scenarioId: "triage-qa", surface: "triage", roleLens: "qa", taskIndex: 0, criteriaSummary: { observed: 2, partial: 1, unobserved: 1 }, at: "2026-12-01T02:00:00Z" },
+    ],
+    phrasebook: [{ id: "p1", en: "Quick heads-up", zh: "提前同步", scenarioId: "standup-backend", surface: "standup", roleLens: "backend", savedAt: "2026-12-01T00:00:00Z" }],
+    readiness: [
+      { attemptId: "a1", scenarioId: "standup-backend", surface: "standup", roleLens: "backend", level: "ready", at: "2026-12-01T01:05:00Z" },
+      { attemptId: "a2", scenarioId: "triage-qa", surface: "triage", roleLens: "qa", level: "not_ready", at: "2026-12-01T02:05:00Z" },
+    ],
+  });
+  assert.equal(summary.totalAttempts, 2);
+  assert.equal(summary.uniqueSurfaces, 2);
+  assert.equal(summary.phrasebookCount, 1);
+  assert.equal(summary.readinessCount, 2);
+  assert.equal(summary.readyOrNotesCount, 1);
+  assert.equal(summary.bySurface[0].surface, "triage");
+  assert.equal(summary.bySurface[0].latestReadiness, "not_ready");
+  assert.equal(summary.bySurface[1].observed, 3);
 });

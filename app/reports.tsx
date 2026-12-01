@@ -6,6 +6,12 @@ import { periods } from "./period";
 import "./reports.css";
 import {targets as goals} from "./goals";
 import {newClientId} from "./client-id";
+import {
+  READINESS_META,
+  WORKPLACE_SURFACE_ZH,
+  summarizeWorkplaceProgress,
+  type WorkplaceNamespace,
+} from "./workplace/workplace-types";
 
 const skills = ["Listening","Reading","Writing","Speaking"] as const;
 type Skill = typeof skills[number];
@@ -15,7 +21,7 @@ type Test={id:string;skill:Skill;date:string;exam:string;source:string;raw?:numb
 type Line={date:string;day?:number;kind:Skill|"词汇"|"综合";text:string};
 type Digest={from:string;to:string;lines:Line[];tests:Test[];recall:[number,number];applications:number;priorities:string[];comments:Feedback[]};
 type Stored={created:string;updated:string;week:Digest;cycle?:Digest};
-export type ReportState=Ledger&{reports?:Record<string,unknown>;fullTests?:Test[]};
+export type ReportState=Ledger&{reports?:Record<string,unknown>;fullTests?:Test[];workplace?:WorkplaceNamespace};
 type State=ReportState;
 type Props={account:string;s:State;pending:boolean;feedback:Feedback[];persist:(make:(prev:State)=>State)=>Promise<boolean>};
 const historyDates:Record<number,string>=sampleHistory;
@@ -160,5 +166,33 @@ export default function Reports({s,persist,pending,feedback,account}:Props){
       <div className="actions"><button className={prior?.week?"secondary":"primary"} disabled={pending||fresh} onClick={()=>void capture()}>{!prior?.week?"生成本期回顾":fresh?"已包含最新证据":"用新证据更新本期回顾"}</button>{prior?.created&&<small>首次生成 {toDate(prior.created)} · 最近更新 {toDate(prior.updated||prior.created)}</small>}</div>
       <p className="muted" role="status">{message}</p>
       {prior?.week?<><h3>{p.cycleFrom?"本周专项表现":"本周四科表现"}</h3><DigestView digest={prior.week} showActions={!p.cycleFrom}/>{prior.cycle&&<><h3>四周合评</h3><DigestView digest={prior.cycle}/></>}</>:<div className="rp-target">{skills.map(k=><span key={k}>{k}<b>{goals[k].toFixed(1)}</b></span>)}</div>}
-    </>:<p>第一个观察窗口于 2026-11-04 结束，次日起可生成。</p>}</section><TestForm account={account} s={s} persist={persist} pending={pending}/></div>;
+    </>:<p>第一个观察窗口于 2026-11-04 结束，次日起可生成。</p>}</section><WorkplaceReportsSection workplace={s.workplace}/><TestForm account={account} s={s} persist={persist} pending={pending}/></div>;
+}
+
+// V2 Phase B5 (PRD Story #15): dual-track honest progress summary inside Reports.
+// Shows observable workplace rehearsal counts and explicitly-labelled subjective
+// readiness self-ratings — never IELTS bands or numeric proficiency claims.
+function WorkplaceReportsSection({workplace}:{workplace?:WorkplaceNamespace}) {
+  const summary = summarizeWorkplaceProgress(workplace);
+  return <section className="card pad" aria-label="IT 职场英语进度概览">
+    <div className="eyebrow">Workplace track · 非 IELTS Band</div>
+    <h2>IT 职场英语 · 排练与主观就绪度</h2>
+    <p className="muted">只统计可核对的排练次数、任务成功三态观察与你的主观信心自评，绝不映射 IELTS Band 或语言水平等级。</p>
+    <div className="rp-target">
+      <span>已提交排练<b>{summary.totalAttempts}</b></span>
+      <span>覆盖协作面<b>{summary.uniqueSurfaces}</b></span>
+      <span>收藏上会句<b>{summary.phrasebookCount}</b></span>
+      <span>自评敢上场<b>{summary.readinessCount ? `${summary.readyOrNotesCount}/${summary.readinessCount}` : "—"}</b></span>
+    </div>
+    {summary.bySurface.length > 0 && <details>
+      <summary>按协作面查看排练与主观就绪度（{summary.bySurface.length} 个协作面）</summary>
+      {summary.bySurface.map(row => <p className="rp-line" key={row.surface}>
+        <small>{row.latestAt.slice(0, 10)} · {row.attempts} 次排练</small>
+        <b>{WORKPLACE_SURFACE_ZH[row.surface] ?? row.surface}</b>
+        {(row.observed + row.partial + row.unobserved) > 0 && ` · 任务标准观察 ✓${row.observed} / ◐${row.partial} / ○${row.unobserved}`}
+        {row.latestReadiness && ` · 主观就绪度自评：${READINESS_META[row.latestReadiness].label}`}
+      </p>)}
+    </details>}
+    <p><a href="/workplace" style={{color:"var(--teal, #0f6b5c)",fontWeight:600,textDecoration:"none"}}>前往 IT 职场英语排练 →</a></p>
+  </section>;
 }

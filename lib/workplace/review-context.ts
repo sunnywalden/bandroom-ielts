@@ -15,6 +15,7 @@ export type WorkplaceReviewContext = {
   roleLens: WorkplaceScenario["roleLens"];
   rubricRef: string;
   successCriteria: string[];
+  collocations?: [string, string][];
   registerLadders: WorkplaceScenario["registerLadders"];
   taskKind: WorkplaceTask["kind"];
   taskBrief: string;
@@ -58,6 +59,7 @@ export function workplaceReviewContext(scenario: WorkplaceScenario, taskIndex: n
     roleLens: scenario.roleLens,
     rubricRef: scenario.rubricRef,
     successCriteria: scenario.successCriteria,
+    ...(scenario.collocations.length ? { collocations: scenario.collocations } : {}),
     registerLadders: scenario.registerLadders,
     taskKind: task.kind,
   };

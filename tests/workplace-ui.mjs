@@ -50,12 +50,17 @@ const { createRoot } = await import('react-dom/client');
 const { default: Workplace } = await import('../.sites-runtime/tests/workplace-page.mjs');
 
 const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-let root, calls, attemptBodies, feedbackReady, customFeedbackResponse, customStatePayload;
+let root, calls, attemptBodies, statePuts, feedbackReady, customFeedbackResponse, customStatePayload;
 const realFetch = globalThis.fetch;
 const mockFetch = async (url, init = {}) => {
   calls.push([String(url), init]);
   if (String(url) === '/api/state') return response(200, customStatePayload ?? { account: 'owner-test', revision: 3 });
   if (String(url) === '/api/workplace/catalog') return response(200, { scenarios: fixtures });
+  if (String(url) === '/api/workplace/state') {
+    const body = JSON.parse(init.body);
+    statePuts.push(body);
+    return response(200, { revision: (body.revision ?? 3) + 1, workplace: body.workplace });
+  }
   if (String(url) === '/api/workplace/attempt') {
     attemptBodies.push(JSON.parse(init.body));
     return response(200, { attemptId: 'v2:ui-test-' + attemptBodies.length, revision: 3 + attemptBodies.length });
@@ -83,6 +88,7 @@ async function unmount() { if (root) { await act(async () => root.unmount()); ro
 beforeEach(() => {
   calls = [];
   attemptBodies = [];
+  statePuts = [];
   feedbackReady = true;
   customFeedbackResponse = null;
   customStatePayload = null;
@@ -296,4 +302,100 @@ test('Phase A1 & A3: resume banner appears from server lastAttempt and meeting d
   assert.ok(text().includes('逐轮等反馈模式（默认连贯不中断）'), 'pace toggle defaults to non-blocking continuous mode');
   assert.ok(text().includes('提交本回合并继续会议'), 'non-blocking submit CTA rendered');
   assert.ok(text().includes('展开本场小抄'), 'cheat sheet available during meeting');
+});
+
+test('Phase B1: meeting room provides listening-first subtitle toggle, speed controls, and auto-play', async () => {
+  await mount();
+  const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('每日站会') && c.textContent.includes('后端'));
+  await click(card);
+  await click(button(/会议模拟/));
+  assert.ok(button(/自动连播到我发言/), 'auto-play sequence button');
+  assert.ok(button('盲听') && button('仅英文') && button('中英对照'), 'three subtitle modes');
+  assert.ok(button('0.85×') && button('1×') && button('1.15×'), 'three speed controls');
+  await click(button('盲听'));
+  assert.ok(text().includes('盲听模式'), 'blind mode hides transcript until revealed');
+  await click(button('看原文'));
+  assert.ok(text().includes('checkout sprint'), 'per-bubble reveal restores English text');
+});
+
+test('Phase B2 & B5: 10s in-place micro-drill, subjective readiness self-rating, and honest progress view', async () => {
+  customFeedbackResponse = {
+    state: 'done',
+    stage: 'explain',
+    kind: 'speaking',
+    recordingId: '82e1c56f-bbfd-43e0-8788-063055175766',
+    feedback: [{
+      id: 'f-b2',
+      evidence: '录音 82e1c56f-bbfd-43e0-8788-063055175766；已校准韵律证据',
+      createdAt: '2026-12-01T00:00:00Z',
+      feedback: [
+        '一、评估',
+        '进展与计划简洁对照',
+        '观察到。交代清晰。',
+        '风险提前暴露并量化影响',
+        '部分观察。缺少具体数字。',
+        '二、精确引文',
+        '"The schema freezes today at 3 .m."',
+        '五、下一步',
+        '在 today 后短停顿再说 at 3 p.m.。',
+      ].join('\n'),
+    }],
+  };
+  await mount();
+  const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('每日站会') && c.textContent.includes('后端'));
+  await click(card);
+  await click(button(/理解自测/));
+  await click([...document.querySelectorAll('[role="radio"]')][1]);
+  await click(button(/提交选择并获取讲解/));
+  // B2: 10s micro-drill toggle
+  const drillBtn = button(/立即 10 秒跟练这一句/);
+  assert.ok(drillBtn, '10s micro-drill button shown inside next step');
+  await click(drillBtn);
+  assert.ok(text().includes('10 秒微练录音'), 'inline micro-drill recorder opens');
+  // B5: subjective readiness self-rating
+  assert.ok(text().includes('主观信心自评 · 非客观能力评分'), 'readiness explicitly labelled subjective');
+  await click(button('明天敢直接用'));
+  assert.equal(statePuts.length, 1);
+  assert.equal(statePuts[0].workplace.readiness[0].level, 'ready');
+  // B5: honest progress view
+  await click(button(/查看历史与进度/));
+  assert.ok(text().includes('按协作面汇总'), 'progress hub view opens');
+  assert.ok(text().includes('自评：敢直接用'), 'subjective readiness displayed in progress table');
+});
+
+test('Phase B3: artifact-native writing studio supports genre chrome, prefix chips, and v1->v2 diff revision loop', async () => {
+  await mount();
+  const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('异步消息'));
+  await click(card);
+  await click(button(/异步写作/));
+  assert.ok(text().includes('PRD / RFC One-Pager'), 'genre-authentic artifact badge');
+  assert.ok(text().includes('结构脚手架（边写边勾选）'), 'interactive structure checklist');
+  assert.ok(button(/复制英文成品/), 'copy artifact button');
+  // Insert a prefix chip and submit draft v1
+  await click(button(/\+ Problem:/));
+  await click(button(/提交并获取反馈/));
+  assert.ok(button(/二稿改进（带词级 Diff）/), 'revision CTA in feedback');
+  await click(button(/二稿改进（带词级 Diff）/));
+  assert.ok(text().includes('二稿修订对照（复用词级 Diff）'), 'two-draft diff workspace opens on revision');
+});
+
+test('Phase B4: personal phrasebook saves phrases via PUT /api/workplace/state and renders in 上会句库 tab', async () => {
+  await mount();
+  const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('每日站会') && c.textContent.includes('后端'));
+  await click(card);
+  const saveBtn = button(/☆ 收藏/);
+  assert.ok(saveBtn, 'phrase save button present');
+  await click(saveBtn);
+  assert.equal(statePuts.length, 1);
+  assert.equal(statePuts[0].workplace.phrasebook.length, 1);
+  assert.ok(text().includes('★ 已藏'), 'saved state reflected');
+  // Return to hub and open phrasebook tab
+  const backLink = [...document.querySelectorAll('.crumb a')].find(a => a.textContent === '职场英语');
+  assert.ok(backLink, 'workplace crumb link');
+  await act(async () => backLink.click());
+  await flush();
+  await click(button(/上会句库（1）/));
+  assert.ok(text().includes('我的上会句库'), 'phrasebook tab opens');
+  await click(button('移除'));
+  assert.ok(text().includes('还没有收藏句式'), 'phrase removed cleanly');
 });

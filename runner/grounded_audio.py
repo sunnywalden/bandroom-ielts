@@ -626,6 +626,40 @@ def _learner_payload(attempt: Mapping[str, Any], day: int) -> dict[str, Any]:
     return payload
 
 
+# Phase B5: IT workplace domain terms frequently split or mis-punctuated by
+# Whisper (e.g. "3 .m." for "3 p.m.", "front end" for "frontend"). Supplied
+# ONLY to workplace audio prompts as a read-only recognition hint; never alters
+# the frozen acoustic detector or the byte-identical IELTS prompt path.
+WORKPLACE_IT_TERMS: tuple[str, ...] = (
+    "API", "schema", "endpoint", "mock", "P95", "P99", "sev-1", "sev-2",
+    "PR", "CI/CD", "staging", "DBA", "rollback", "hotfix", "MVP", "RAG",
+    "EOD", "SLA", "latency", "idempotent", "3 p.m.", "frontend", "backend",
+)
+
+
+def _workplace_glossary_block(context: Mapping[str, Any] | None) -> str:
+    terms: list[str] = list(WORKPLACE_IT_TERMS)
+    seen = {t.lower() for t in terms}
+    if isinstance(context, Mapping):
+        raw_colls = context.get("collocations")
+        if isinstance(raw_colls, Sequence) and not isinstance(raw_colls, (str, bytes)):
+            for item in raw_colls:
+                phrase = ""
+                if isinstance(item, Sequence) and not isinstance(item, (str, bytes)) and item:
+                    phrase = str(item[0] or "").strip()
+                elif isinstance(item, str):
+                    phrase = item.strip()
+                if phrase and phrase.lower() not in seen:
+                    seen.add(phrase.lower())
+                    terms.append(phrase)
+    return (
+        "【IT 职场高频术语参考（用于识别 Whisper 听写近似/拆词，如 '3 .m.'≈'3 p.m.'、'front end'≈'frontend'；"
+        "仍须逐字引用转录，不得捏造未说出的数字或词句）】\n"
+        + ", ".join(terms[:40])
+        + "\n\n"
+    )
+
+
 def build_prompt(
     attempt: Mapping[str, Any],
     analysis: Mapping[str, Any],
@@ -664,6 +698,7 @@ def build_prompt(
             transcript_block = (
                 "【学习者原话（Whisper 转录 · 音频提交的唯一文本来源，引用与任务成功判断以此为准）】\n"
                 f"{words}\n\n"
+                f"{_workplace_glossary_block(context)}"
             )
     user = (
         "【已校准韵律证据】\n"

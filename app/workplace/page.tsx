@@ -1,14 +1,27 @@
 'use client';
-// V2 workplace track — Phase A UX overhaul (docs/v2/UX-ENHANCEMENT-ROADMAP.md).
-// Additive track alongside IELTS prep; serves Dev (FE/BE/FS/DevOps), Project
-// Management, Product Management, and QA teams for day-to-day communication.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// V2 workplace track — Phase A + Phase B UX (docs/v2/UX-ENHANCEMENT-ROADMAP.md).
+// Serves Dev (FE/BE/FS/DevOps), Project Management, Product Management, and QA
+// teams for day-to-day communication without regressing the IELTS studio.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { requestJSON } from '../request-json';
 import SessionRecorder, { type MicMode } from '../speaking-recorder';
 import { uploadWorkplaceTake } from './recording-client';
-import { fetchMeetingTts } from './tts-client';
+import { fetchMeetingTts, fetchWorkplaceItemTts } from './tts-client';
 import WorkplaceFeedbackCard from './feedback-card';
+import WorkplaceWritingStudio from './writing-studio';
 import { parseWorkplaceFeedback, sortTierScenarios, stageStatusLabel } from './feedback-view';
+import {
+  READINESS_META,
+  WORKPLACE_ROLE_ZH,
+  WORKPLACE_SURFACE_ZH,
+  summarizeWorkplaceProgress,
+  type AsrFlagEntry,
+  type PhrasebookEntry,
+  type ReadinessEntry,
+  type ReadinessLevel,
+  type RecentAttempt,
+  type WorkplaceNamespace,
+} from './workplace-types';
 import type { WorkplaceScenario, WorkplaceTask } from '@/lib/workplace/scenario';
 import './workplace.css';
 
@@ -17,18 +30,9 @@ const TIERS: { label: string; cls: string; surfaces: string[] }[] = [
   { label: '高频', cls: 'freq', surfaces: ['requirement-clarify', 'triage', 'kickoff', 'test-case-review', 'weekly-sync', 'design-critique'] },
   { label: '次要 · 低频', cls: 'low', surfaces: ['demo', 'interview', 'postmortem', 'retro'] },
 ];
-const SURFACE_ZH: Record<string, string> = {
-  standup: '每日站会', 'code-review': 'Code Review 评论', 'debug-help': '求助 Debugging',
-  'async-message': '异步消息', 'requirement-clarify': '需求澄清 / 评审', triage: 'Triage / 报 Bug',
-  kickoff: '项目动员会', 'test-case-review': '用例评审', 'weekly-sync': '周会', retro: '总结会 / Retro',
-  demo: 'Feature Demo', interview: '技术面试', postmortem: 'Incident Postmortem', 'design-critique': '设计评审',
-};
-const ROLE_ZH: Record<string, string> = {
-  fullstack: '全栈工程师', architect: '架构师', qa: '测试工程', pm: '产品经理', designer: 'UI 设计师',
-  frontend: '前端工程师', backend: '后端工程师', devops: 'DevOps 工程师',
-  'project-manager': '项目经理', 'product-manager': '产品经理',
-};
-// Owner decision 2026-11-30 / 2026-12-01: seven directly switchable role lenses.
+const SURFACE_ZH = WORKPLACE_SURFACE_ZH;
+const ROLE_ZH = WORKPLACE_ROLE_ZH;
+
 const ROLE_SWITCH: { key: string; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'frontend', label: '前端' },
@@ -61,20 +65,10 @@ type TurnReview = {
   evidence?: string;
   error?: string;
 };
-type RecentAttempt = {
-  attemptId?: string;
-  scenarioId: string;
-  taskIndex: number;
-  taskKind?: string;
-  at: string;
-};
-type WorkplaceNamespace = {
-  lastAttempt?: RecentAttempt;
-  recentAttempts?: RecentAttempt[];
-};
-type View = 'map' | 'scenario' | 'practice' | 'feedback';
+type View = 'map' | 'phrasebook' | 'progress' | 'scenario' | 'practice' | 'feedback';
+type SubtitleMode = 'blind' | 'en' | 'both';
+const PLAY_RATES = [0.85, 1, 1.15] as const;
 
-// Difficulty gradient (design review P1-B): foundation → working → advanced.
 const LEVELS: { key: string; label: string }[] = [
   { key: 'all', label: '全部难度' },
   { key: 'foundation', label: '入门' },
@@ -86,7 +80,18 @@ const LEVEL_ZH: Record<string, string> = { foundation: '入门', working: '进�
 
 const ROLE_STORAGE_KEY = 'bandroom-workplace-role';
 const HISTORY_STORAGE_KEY = 'bandroom-workplace-recent';
+const PHRASEBOOK_STORAGE_KEY = 'bandroom-workplace-phrasebook';
+const READINESS_STORAGE_KEY = 'bandroom-workplace-readiness';
 
+function readJsonStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) as T : fallback;
+  } catch { return fallback; }
+}
+function writeJsonStorage(key: string, val: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* ignore */ }
+}
 function readStoredRole(): string {
   try {
     const v = localStorage.getItem(ROLE_STORAGE_KEY);
@@ -98,17 +103,6 @@ function writeStoredRole(role: string) {
     if (role === 'all') localStorage.removeItem(ROLE_STORAGE_KEY);
     else localStorage.setItem(ROLE_STORAGE_KEY, role);
   } catch { /* private mode */ }
-}
-function readStoredRecent(): RecentAttempt[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(x => x && typeof x.scenarioId === 'string').slice(0, 12) : [];
-  } catch { return []; }
-}
-function writeStoredRecent(items: RecentAttempt[]) {
-  try { localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items.slice(0, 12))); } catch { /* ignore */ }
 }
 function readUrlFilters(): { role?: string; level?: string; scenario?: string } {
   try {
@@ -134,23 +128,19 @@ function syncUrl(role: string, level: string, scenarioId?: string | null) {
     if (window.location.pathname + window.location.search !== next) {
       window.history.replaceState(null, '', next);
     }
-  } catch { /* ignore in restricted environments */ }
-}
-function wordCount(text: string): number {
-  return (text.trim().match(/\S+/g) ?? []).length;
+  } catch { /* ignore */ }
 }
 function mergeRecent(existing: RecentAttempt[], next: RecentAttempt): RecentAttempt[] {
   const dedup = existing.filter(x => !(x.attemptId && next.attemptId && x.attemptId === next.attemptId));
-  return [next, ...dedup].slice(0, 12);
+  return [next, ...dedup].slice(0, 24);
+}
+function phraseKey(scenarioId: string, en: string, rung?: string): string {
+  return `${scenarioId}::${rung ?? 'p'}::${en.trim().toLowerCase()}`;
 }
 
-// Spoken learning ladder (design review P0-B, 2026-11-30): 学短语 → 独白排练 →
-// 会议实战. Tasks are organised by ladder stage instead of parallel mode buttons;
-// conversation is repositioned as the meeting's Q&A drill sub-mode (问答强化),
-// and written-artifact is the async output lane of the 用 stage.
 type Stage = 'learn' | 'rehearse' | 'use';
 const STAGES: { key: Stage; no: string; title: string; desc: string }[] = [
-  { key: 'learn', no: '①', title: '学 · 短语与语气', desc: '先把目标短语和语气三档读熟，再做理解自测。' },
+  { key: 'learn', no: '①', title: '学 · 短语与语气', desc: '先把目标短语和语气三档听熟、收藏，再做理解自测。' },
   { key: 'rehearse', no: '②', title: '练 · 独白排练 → 问答强化', desc: '独自把这句话练顺，再用会议问答预演顶住追问。' },
   { key: 'use', no: '③', title: '用 · 会议模拟与异步输出', desc: '在完整会议流程里用上练过的句子；写作是同一能力的异步输出。' },
 ];
@@ -183,6 +173,8 @@ export default function Workplace() {
   const [selected, setSelected] = useState<WorkplaceScenario | null>(null);
   const [taskIndex, setTaskIndex] = useState(0);
   const [response, setResponse] = useState('');
+  const [firstDraft, setFirstDraft] = useState('');
+  const [firstDraftFeedback, setFirstDraftFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [attemptId, setAttemptId] = useState('');
   const [taskState, setTaskState] = useState('');
@@ -190,11 +182,23 @@ export default function Workplace() {
   const [taskKindName, setTaskKindName] = useState<string | null>(null);
   const [feedbackRecordingId, setFeedbackRecordingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback[]>([]);
+
+  // Phase B persistent workplace state (localStorage + D1 /api/workplace/state).
   const [recentAttempts, setRecentAttempts] = useState<RecentAttempt[]>([]);
+  const [phrasebook, setPhrasebook] = useState<PhrasebookEntry[]>([]);
+  const [readinessList, setReadinessList] = useState<ReadinessEntry[]>([]);
+  const [asrFlags, setAsrFlags] = useState<AsrFlagEntry[]>([]);
+  const [copiedKey, setCopiedKey] = useState('');
+  const [stateNotice, setStateNotice] = useState('');
+
+  // Phase B2: keep prior feedback per (scenarioId:taskIndex) for before/after compare.
+  const [priorByTask, setPriorByTask] = useState<Record<string, { feedback: string; quote: string }>>({});
+  const [activePrior, setActivePrior] = useState<{ feedback: string; quote: string } | null>(null);
+
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const turnPollRefs = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
-  // Voice channel (spoken-turn / meeting / conversation): take → upload → recordingId.
+  // Voice channel state
   const [take, setTake] = useState<Blob | null>(null);
   const [recordingId, setRecordingId] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -202,69 +206,124 @@ export default function Workplace() {
   const [micMode, setMicMode] = useState<MicMode>('idle');
   const stopRequestRef = useRef<(() => void) | null>(null);
 
-  // Meeting / conversation simulation state:
-  // Default is non-blocking continuous flow (Phase A3) so the meeting advances
-  // smoothly through say/close without a 15-30s freeze between turns.
+  // Meeting / conversation state (Phase A3 + Phase B1 listening controls)
   const [stepMode, setStepMode] = useState(false);
+  const [subtitleMode, setSubtitleMode] = useState<SubtitleMode>('en');
+  const [revealedTurns, setRevealedTurns] = useState<Record<number, boolean>>({});
+  const [playRate, setPlayRate] = useState<number>(1);
+  const [autoPlaying, setAutoPlaying] = useState(false);
+  const autoPlayAbort = useRef(false);
   const [convCursor, setConvCursor] = useState(0);
   const [meetingFinished, setMeetingFinished] = useState(false);
   const [turnReviews, setTurnReviews] = useState<Record<number, TurnReview>>({});
   const [pending, setPending] = useState(false);
   const [stepWaitingNext, setStepWaitingNext] = useState<number | null>(null);
 
-  // TTS playback of scripted meeting turns (object URLs cached per turn).
+  // TTS cache & playback (both meeting turns and Phase B4 phrase/register items)
   const ttsUrls = useRef<Map<string, string>>(new Map());
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [ttsLoading, setTtsLoading] = useState<number | null>(null);
-  const [ttsError, setTtsError] = useState<number | null>(null);
-  const [playing, setPlaying] = useState<number | null>(null);
+  const [ttsLoadingKey, setTtsLoadingKey] = useState<string | null>(null);
+  const [ttsErrorKey, setTtsErrorKey] = useState<string | null>(null);
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
 
   const clearTurnPolls = useCallback(() => {
     for (const timer of turnPollRefs.current.values()) clearTimeout(timer);
     turnPollRefs.current.clear();
   }, []);
 
+  const stopAudio = useCallback(() => {
+    autoPlayAbort.current = true;
+    setAutoPlaying(false);
+    if (audioRef.current) audioRef.current.pause();
+    setPlayingKey(null);
+  }, []);
+
+  const persistWorkplacePatch = useCallback(async (patch: Partial<WorkplaceNamespace>) => {
+    if (!account) return;
+    try {
+      const res = await requestJSON<{ revision?: number; error?: string }>('/api/workplace/state', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Bandroom-Account': account },
+        body: JSON.stringify({ revision: revision.current, workplace: patch }),
+      });
+      if (res.response.ok && typeof res.data.revision === 'number') {
+        revision.current = res.data.revision;
+      } else if (res.response.status === 409 && typeof res.data.revision === 'number') {
+        // Retry once with refreshed server revision.
+        revision.current = res.data.revision;
+        const retry = await requestJSON<{ revision?: number }>('/api/workplace/state', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-Bandroom-Account': account },
+          body: JSON.stringify({ revision: revision.current, workplace: patch }),
+        });
+        if (retry.response.ok && typeof retry.data.revision === 'number') revision.current = retry.data.revision;
+      }
+    } catch { /* keep localStorage copy gracefully */ }
+  }, [account]);
+
   const setRole = useCallback((nextRole: string) => {
     setRoleState(nextRole);
     writeStoredRole(nextRole);
-    syncUrl(nextRole, level, view === 'map' ? null : selected?.id);
+    syncUrl(nextRole, level, view === 'map' || view === 'phrasebook' || view === 'progress' ? null : selected?.id);
   }, [level, view, selected]);
 
   const setLevel = useCallback((nextLevel: string) => {
     setLevelState(nextLevel);
-    syncUrl(role, nextLevel, view === 'map' ? null : selected?.id);
+    syncUrl(role, nextLevel, view === 'map' || view === 'phrasebook' || view === 'progress' ? null : selected?.id);
   }, [role, view, selected]);
 
   const load = useCallback(async () => {
     setError('');
     const urlFilters = readUrlFilters();
-    const initialRole = urlFilters.role ?? readStoredRole();
     const initialLevel = urlFilters.level ?? 'all';
-    setRoleState(initialRole);
     setLevelState(initialLevel);
 
     const state = await requestJSON<{ account: string; revision: number; state?: { workplace?: WorkplaceNamespace } | null }>('/api/state');
-    let serverRecent: RecentAttempt[] = [];
+    let wp: WorkplaceNamespace | undefined;
     if (state.response.ok) {
       setAccount(state.data.account);
       revision.current = state.data.revision ?? 0;
-      const wp = state.data.state?.workplace;
-      if (wp?.recentAttempts && Array.isArray(wp.recentAttempts)) serverRecent = wp.recentAttempts;
-      else if (wp?.lastAttempt) serverRecent = [wp.lastAttempt];
+      wp = state.data.state?.workplace;
     }
-    const localRecent = readStoredRecent();
+
+    const initialRole = urlFilters.role
+      ?? (wp?.profile?.role && VALID_ROLES.has(wp.profile.role) ? wp.profile.role : undefined)
+      ?? readStoredRole();
+    setRoleState(initialRole);
+
+    const serverRecent = wp?.recentAttempts && Array.isArray(wp.recentAttempts)
+      ? wp.recentAttempts
+      : wp?.lastAttempt ? [wp.lastAttempt] : [];
+    const localRecent = readJsonStorage<RecentAttempt[]>(HISTORY_STORAGE_KEY, []);
     const combinedRecent = [...serverRecent, ...localRecent].reduce<RecentAttempt[]>((acc, item) => {
       if (!item?.scenarioId) return acc;
       if (item.attemptId && acc.some(x => x.attemptId === item.attemptId)) return acc;
       if (!item.attemptId && acc.some(x => x.scenarioId === item.scenarioId && x.at === item.at)) return acc;
       return [...acc, item];
-    }, []).slice(0, 12);
+    }, []).slice(0, 24);
     setRecentAttempts(combinedRecent);
+
+    const serverPhrases = Array.isArray(wp?.phrasebook) ? wp!.phrasebook : [];
+    const localPhrases = readJsonStorage<PhrasebookEntry[]>(PHRASEBOOK_STORAGE_KEY, []);
+    const mergedPhrases = [...serverPhrases, ...localPhrases].reduce<PhrasebookEntry[]>((acc, p) => {
+      if (!p?.id || acc.some(x => x.id === p.id)) return acc;
+      return [...acc, p];
+    }, []).slice(0, 80);
+    setPhrasebook(mergedPhrases);
+
+    const serverReadiness = Array.isArray(wp?.readiness) ? wp!.readiness : [];
+    const localReadiness = readJsonStorage<ReadinessEntry[]>(READINESS_STORAGE_KEY, []);
+    const mergedReadiness = [...serverReadiness, ...localReadiness].reduce<ReadinessEntry[]>((acc, r) => {
+      if (!r?.attemptId || acc.some(x => x.attemptId === r.attemptId)) return acc;
+      return [...acc, r];
+    }, []).slice(0, 120);
+    setReadinessList(mergedReadiness);
+
+    if (Array.isArray(wp?.asrFlags)) setAsrFlags(wp!.asrFlags);
 
     const cat = await requestJSON<{ scenarios: WorkplaceScenario[]; error?: string }>('/api/workplace/catalog');
     if (cat.response.status === 403) { setLocked(true); setLoaded(true); return; }
     if (cat.response.ok) {
-      // Published (id,version) rows are immutable; show the latest version per id.
       const byId = new Map<string, WorkplaceScenario>();
       for (const s of cat.data.scenarios ?? []) {
         const cur = byId.get(s.id);
@@ -281,8 +340,7 @@ export default function Workplace() {
           setView('scenario');
         }
       }
-    }
-    else setError(cat.data?.error ?? 'catalog_load_failed');
+    } else setError(cat.data?.error ?? 'catalog_load_failed');
     setLoaded(true);
   }, []);
 
@@ -291,21 +349,43 @@ export default function Workplace() {
     return () => {
       if (pollRef.current) clearTimeout(pollRef.current);
       clearTurnPolls();
+      autoPlayAbort.current = true;
+      audioRef.current?.pause();
     };
   }, [load, clearTurnPolls]);
 
-  const poll = useCallback(async (id: string) => {
+  const recordCriteriaOntoHistory = useCallback((id: string, feedbackText: string, criteriaList: string[]) => {
+    const parsed = parseWorkplaceFeedback(feedbackText, criteriaList);
+    if (!parsed.structured || !parsed.criteria.length) return;
+    const summary = {
+      observed: parsed.criteria.filter(c => c.state === 'observed').length,
+      partial: parsed.criteria.filter(c => c.state === 'partial').length,
+      unobserved: parsed.criteria.filter(c => c.state === 'unobserved').length,
+    };
+    setRecentAttempts(prev => {
+      const updated = prev.map(r => (r.attemptId === id ? { ...r, criteriaSummary: summary } : r));
+      writeJsonStorage(HISTORY_STORAGE_KEY, updated);
+      return updated;
+    });
+  }, []);
+
+  const poll = useCallback(async (id: string, criteriaForSummary: string[] = []) => {
     const res = await requestJSON<FeedbackApiResp>(`/api/workplace/feedback?attemptId=${encodeURIComponent(id)}`);
     if (res.response.ok) {
       setTaskState(res.data.state);
       setTaskStageName(res.data.stage ?? null);
       setTaskKindName(res.data.kind ?? null);
       if (res.data.recordingId) setFeedbackRecordingId(res.data.recordingId);
-      if (res.data.feedback?.length) { setFeedback(res.data.feedback); setView('feedback'); return; }
+      if (res.data.feedback?.length) {
+        setFeedback(res.data.feedback);
+        recordCriteriaOntoHistory(id, res.data.feedback[0].feedback, criteriaForSummary);
+        setView('feedback');
+        return;
+      }
       if (res.data.state === 'needs_attention' || res.data.state === 'failed') return;
     }
-    pollRef.current = setTimeout(() => poll(id), 2500);
-  }, []);
+    pollRef.current = setTimeout(() => poll(id, criteriaForSummary), 2500);
+  }, [recordCriteriaOntoHistory]);
 
   const resetVoice = useCallback(() => {
     setTake(null); setRecordingId(''); setUploadError(''); setUploading(false); setPending(false);
@@ -320,38 +400,154 @@ export default function Workplace() {
       .catch(e => { setUploadError(e instanceof Error ? e.message : String(e)); setUploading(false); });
   }, [selected, taskIndex, convCursor, account]);
 
-  const playSay = useCallback(async (i: number) => {
-    if (!selected) return;
+  const playAudioUrl = useCallback(async (key: string, fetcher: () => Promise<Blob>): Promise<boolean> => {
     if (audioRef.current) audioRef.current.pause();
-    if (playing === i) { setPlaying(null); return; }
-    const cacheKey = `${selected.id}:${selected.version}:${taskIndex}:${i}`;
-    let url = ttsUrls.current.get(cacheKey);
+    if (playingKey === key) { setPlayingKey(null); return false; }
+    let url = ttsUrls.current.get(key);
     if (!url) {
-      setTtsLoading(i); setTtsError(null);
+      setTtsLoadingKey(key); setTtsErrorKey(null);
       try {
-        const blob = await fetchMeetingTts(account, selected.id, selected.version, taskIndex, i);
+        const blob = await fetcher();
         url = URL.createObjectURL(blob);
-        ttsUrls.current.set(cacheKey, url);
-      } catch { setTtsError(i); setTtsLoading(null); return; }
-      setTtsLoading(null);
+        ttsUrls.current.set(key, url);
+      } catch {
+        setTtsErrorKey(key);
+        setTtsLoadingKey(null);
+        return false;
+      }
+      setTtsLoadingKey(null);
     }
     const audio = audioRef.current ?? new Audio();
     audioRef.current = audio;
     audio.src = url;
-    audio.onended = () => setPlaying(null);
-    try { await audio.play(); setPlaying(i); } catch { setTtsError(i); }
-  }, [selected, taskIndex, playing, account]);
+    audio.playbackRate = playRate;
+    return new Promise<boolean>(resolve => {
+      audio.onended = () => { setPlayingKey(null); resolve(true); };
+      audio.onerror = () => { setPlayingKey(null); setTtsErrorKey(key); resolve(false); };
+      audio.play().then(() => setPlayingKey(key)).catch(() => { setTtsErrorKey(key); resolve(false); });
+    });
+  }, [playingKey, playRate]);
 
-  // Background per-turn poller for meeting/conversation turns (Phase A3).
-  // Runs independently per turn so continuous mode never freezes the meeting;
-  // in stepMode it reveals inline feedback on completion and lets learner advance.
-  const pollTurnReview = useCallback((id: string, turnIdx: number, recId: string, waitInStepMode: boolean) => {
+  const playSay = useCallback(async (i: number) => {
+    if (!selected) return;
+    autoPlayAbort.current = true;
+    setAutoPlaying(false);
+    const key = `say:${selected.id}:${selected.version}:${taskIndex}:${i}`;
+    await playAudioUrl(key, () => fetchMeetingTts(account, selected.id, selected.version, taskIndex, i));
+  }, [selected, taskIndex, account, playAudioUrl]);
+
+  // Phase B1: auto-play all visible say turns sequentially up to the learner's turn.
+  const toggleAutoPlayMeeting = useCallback(async () => {
+    if (!selected) return;
+    const t = selected.tasks[taskIndex];
+    if (t?.kind !== 'meeting') return;
+    if (autoPlaying) {
+      stopAudio();
+      return;
+    }
+    const visibleLimit = meetingFinished ? t.turns.length : convCursor + 1;
+    const sayIndices = t.turns
+      .slice(0, visibleLimit)
+      .map((x, i) => (x.kind === 'say' ? i : -1))
+      .filter(i => i >= 0);
+    if (!sayIndices.length) return;
+
+    autoPlayAbort.current = false;
+    setAutoPlaying(true);
+    for (const idx of sayIndices) {
+      if (autoPlayAbort.current) break;
+      const key = `say:${selected.id}:${selected.version}:${taskIndex}:${idx}`;
+      const ok = await playAudioUrl(key, () => fetchMeetingTts(account, selected.id, selected.version, taskIndex, idx));
+      if (!ok || autoPlayAbort.current) break;
+    }
+    setAutoPlaying(false);
+  }, [selected, taskIndex, autoPlaying, stopAudio, meetingFinished, convCursor, playAudioUrl, account]);
+
+  // Phase B4: play published phrase / collocation / register rung via server TTS.
+  const playItemTts = useCallback(async (
+    kind: 'phrase' | 'collocation' | 'register',
+    index: number,
+    rung?: 'direct' | 'softened' | 'diplomatic',
+  ) => {
+    if (!selected) return;
+    const key = `item:${selected.id}:${selected.version}:${kind}:${index}:${rung ?? ''}`;
+    await playAudioUrl(key, () => fetchWorkplaceItemTts(account, selected.id, selected.version, kind, index, rung));
+  }, [selected, account, playAudioUrl]);
+
+  // Phase B4: save / unsave phrase into personal phrasebook ("上会句库").
+  const togglePhraseSave = useCallback((en: string, zh: string, rung?: 'direct' | 'softened' | 'diplomatic') => {
+    if (!selected) return;
+    const id = phraseKey(selected.id, en, rung);
+    const exists = phrasebook.some(p => p.id === id);
+    const next = exists
+      ? phrasebook.filter(p => p.id !== id)
+      : [{
+          id, en, zh,
+          scenarioId: selected.id,
+          surface: selected.surface,
+          roleLens: selected.roleLens,
+          ...(rung ? { rung } : {}),
+          savedAt: new Date().toISOString(),
+        }, ...phrasebook].slice(0, 80);
+    setPhrasebook(next);
+    writeJsonStorage(PHRASEBOOK_STORAGE_KEY, next);
+    void persistWorkplacePatch({ phrasebook: next });
+  }, [selected, phrasebook, persistWorkplacePatch]);
+
+  const removePhraseById = useCallback((id: string) => {
+    const next = phrasebook.filter(p => p.id !== id);
+    setPhrasebook(next);
+    writeJsonStorage(PHRASEBOOK_STORAGE_KEY, next);
+    void persistWorkplacePatch({ phrasebook: next });
+  }, [phrasebook, persistWorkplacePatch]);
+
+  const copyText = useCallback(async (key: string, text: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(k => (k === key ? '' : k)), 1500);
+    } catch { /* ignore */ }
+  }, []);
+
+  // Phase B5: subjective readiness self-rating ("明天敢不敢用").
+  const saveReadiness = useCallback((targetAttemptId: string, levelVal: ReadinessLevel) => {
+    if (!selected) return;
+    const entry: ReadinessEntry = {
+      attemptId: targetAttemptId,
+      scenarioId: selected.id,
+      surface: selected.surface,
+      roleLens: selected.roleLens,
+      level: levelVal,
+      at: new Date().toISOString(),
+    };
+    const next = [entry, ...readinessList.filter(r => r.attemptId !== targetAttemptId)].slice(0, 120);
+    setReadinessList(next);
+    writeJsonStorage(READINESS_STORAGE_KEY, next);
+    setStateNotice(`已记录本次主观信心自评：${READINESS_META[levelVal].label}（非客观能力评分）`);
+    void persistWorkplacePatch({ readiness: next });
+  }, [selected, readinessList, persistWorkplacePatch]);
+
+  const saveAsrFlag = useCallback((targetAttemptId: string, note: string) => {
+    if (!selected) return;
+    const entry: AsrFlagEntry = {
+      attemptId: targetAttemptId,
+      scenarioId: selected.id,
+      note,
+      at: new Date().toISOString(),
+    };
+    const next = [entry, ...asrFlags.filter(f => f.attemptId !== targetAttemptId)].slice(0, 50);
+    setAsrFlags(next);
+    void persistWorkplacePatch({ asrFlags: next });
+  }, [selected, asrFlags, persistWorkplacePatch]);
+
+  const pollTurnReview = useCallback((id: string, turnIdx: number, recId: string, waitInStepMode: boolean, criteriaForSummary: string[]) => {
     const tick = async () => {
       const res = await requestJSON<FeedbackApiResp>(`/api/workplace/feedback?attemptId=${encodeURIComponent(id)}`);
       if (res.response.ok) {
         const ready = Boolean(res.data.feedback?.length);
         const f = ready ? res.data.feedback[0] : undefined;
         const failed = res.data.state === 'needs_attention' || res.data.state === 'failed';
+        if (ready && f) recordCriteriaOntoHistory(id, f.feedback, criteriaForSummary);
         setTurnReviews(prev => ({
           ...prev,
           [turnIdx]: {
@@ -384,7 +580,7 @@ export default function Workplace() {
       turnPollRefs.current.set(turnIdx, t);
     };
     void tick();
-  }, [resetVoice]);
+  }, [resetVoice, recordCriteriaOntoHistory]);
 
   const advanceAfterTurn = useCallback((turnIdx: number) => {
     const t = selected?.tasks[taskIndex];
@@ -396,7 +592,6 @@ export default function Workplace() {
     if (next >= 0) {
       setConvCursor(next);
     } else {
-      // Phase A3: reveal the remaining turns including the facilitator's say/close wrap-up!
       setConvCursor(t.turns.length - 1);
       setMeetingFinished(true);
     }
@@ -404,19 +599,37 @@ export default function Workplace() {
 
   const submit = useCallback(async () => {
     if (!selected || pending) return;
+    stopAudio();
     const t = selected.tasks[taskIndex];
     const isScripted = t?.kind === 'conversation' || t?.kind === 'meeting';
     const isSpoken = t?.kind === 'spoken-turn' || isScripted;
     if (isSpoken && !recordingId) return;
     if (isScripted && stepMode) setPending(true);
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setStateNotice('');
+
+    const taskKey = `${selected.id}:${taskIndex}`;
+    setActivePrior(priorByTask[taskKey] ?? null);
+
     const submissionKey = crypto.randomUUID();
     const nowIso = new Date().toISOString();
-    const draftAttempt: RecentAttempt = { scenarioId: selected.id, taskIndex, taskKind: t?.kind, at: nowIso };
+    const draftAttempt: RecentAttempt = {
+      scenarioId: selected.id,
+      surface: selected.surface,
+      roleLens: selected.roleLens,
+      taskIndex,
+      taskKind: t?.kind,
+      at: nowIso,
+    };
     const nextRecent = mergeRecent(recentAttempts, draftAttempt);
     const body = {
       revision: revision.current,
-      workplace: { lastAttempt: draftAttempt, recentAttempts: nextRecent },
+      workplace: {
+        ...(role !== 'all' ? { profile: { role } } : {}),
+        lastAttempt: draftAttempt,
+        recentAttempts: nextRecent,
+        ...(phrasebook.length ? { phrasebook } : {}),
+        ...(readinessList.length ? { readiness: readinessList } : {}),
+      },
       submissionKey, scenarioId: selected.id, scenarioVersion: selected.version, taskIndex,
       response: isSpoken ? '' : response,
       ...(isSpoken ? { recordingId } : {}),
@@ -433,7 +646,7 @@ export default function Workplace() {
       const recorded: RecentAttempt = { ...draftAttempt, attemptId: res.data.attemptId };
       const updatedRecent = mergeRecent(recentAttempts, recorded);
       setRecentAttempts(updatedRecent);
-      writeStoredRecent(updatedRecent);
+      writeJsonStorage(HISTORY_STORAGE_KEY, updatedRecent);
       setAttemptId(res.data.attemptId);
       setTaskState('queued');
       setTaskStageName(null);
@@ -454,65 +667,78 @@ export default function Workplace() {
             kind: 'speaking',
           },
         }));
-        pollTurnReview(res.data.attemptId, submittedTurn, submittedRecId, stepMode);
+        pollTurnReview(res.data.attemptId, submittedTurn, submittedRecId, stepMode, selected.successCriteria);
         if (!stepMode) {
-          // Non-blocking continuous meeting flow: advance right away!
           resetVoice();
           advanceAfterTurn(submittedTurn);
         }
       } else {
         setPending(false);
         setView('feedback');
-        poll(res.data.attemptId);
+        poll(res.data.attemptId, selected.successCriteria);
       }
     } else {
       setPending(false);
       setError(res.data?.error ?? 'submit_failed');
     }
-  }, [selected, taskIndex, response, recordingId, convCursor, account, poll, pollTurnReview, pending, stepMode, resetVoice, advanceAfterTurn, recentAttempts]);
+  }, [selected, taskIndex, response, recordingId, convCursor, account, poll, pollTurnReview, pending, stepMode, resetVoice, advanceAfterTurn, recentAttempts, stopAudio, role, phrasebook, readinessList, priorByTask]);
 
   const startTask = (i: number) => {
+    stopAudio();
     const t = selected?.tasks[i];
     clearTurnPolls();
     if (pollRef.current) clearTimeout(pollRef.current);
     setTaskIndex(i);
     setResponse('');
+    setFirstDraft('');
+    setFirstDraftFeedback('');
     resetVoice();
     setTurnReviews({});
+    setRevealedTurns({});
     setMeetingFinished(false);
     setStepWaitingNext(null);
     setError('');
+    setStateNotice('');
     setConvCursor(t?.kind === 'conversation' ? Math.max(0, t.turns.findIndex(x => x.kind === 'learner'))
       : t?.kind === 'meeting' ? Math.max(0, t.turns.findIndex(x => x.kind === 'act')) : 0);
     setView('practice');
   };
 
   const openScenario = (s: WorkplaceScenario) => {
+    stopAudio();
     clearTurnPolls();
     if (pollRef.current) clearTimeout(pollRef.current);
     setSelected(s);
     const wi = s.tasks.findIndex(t => t.kind === 'written-artifact');
     setTaskIndex(wi >= 0 ? wi : 0);
     setResponse('');
+    setFirstDraft('');
+    setFirstDraftFeedback('');
     resetVoice();
     setTurnReviews({});
+    setRevealedTurns({});
     setMeetingFinished(false);
     setStepWaitingNext(null);
+    setStateNotice('');
     setView('scenario');
     syncUrl(role, level, s.id);
   };
 
-  const goMap = () => {
+  const goTopView = (nextView: 'map' | 'phrasebook' | 'progress') => {
+    stopAudio();
     if (pollRef.current) clearTimeout(pollRef.current);
-    setView('map');
+    setView(nextView);
     syncUrl(role, level, null);
   };
 
   const openRecentFeedback = (item: RecentAttempt) => {
+    stopAudio();
     const sc = scenarios.find(s => s.id === item.scenarioId);
     if (!sc) return;
     setSelected(sc);
     setTaskIndex(Math.min(item.taskIndex, sc.tasks.length - 1));
+    setActivePrior(null);
+    setStateNotice('');
     if (item.attemptId) {
       setTurnReviews({});
       setAttemptId(item.attemptId);
@@ -522,11 +748,44 @@ export default function Workplace() {
       setFeedbackRecordingId(null);
       setView('feedback');
       syncUrl(role, level, sc.id);
-      void poll(item.attemptId);
+      void poll(item.attemptId, sc.successCriteria);
     } else {
       openScenario(sc);
     }
   };
+
+  // Start a v2 revision or re-record while banking current feedback for before/after compare (B2 + B3).
+  const startRetryWithCompare = () => {
+    if (!selected) return;
+    const taskKey = `${selected.id}:${taskIndex}`;
+    const currentFb = feedback[0]?.feedback;
+    if (currentFb) {
+      const parsed = parseWorkplaceFeedback(currentFb, selected.successCriteria);
+      setPriorByTask(prev => ({
+        ...prev,
+        [taskKey]: { feedback: currentFb, quote: parsed.quote || response },
+      }));
+    }
+    const t = selected.tasks[taskIndex];
+    if (t?.kind === 'written-artifact') {
+      if (!firstDraft && response.trim()) setFirstDraft(response);
+      if (currentFb) setFirstDraftFeedback(currentFb);
+      setView('practice');
+    } else if (t?.kind === 'spoken-turn') {
+      resetVoice();
+      setView('practice');
+    } else if (t?.kind === 'clarify-mcq') {
+      setResponse('');
+      setView('practice');
+    } else {
+      startTask(taskIndex);
+    }
+  };
+
+  const progressSummary = useMemo(
+    () => summarizeWorkplaceProgress({ recentAttempts, phrasebook, readiness: readinessList }),
+    [recentAttempts, phrasebook, readinessList],
+  );
 
   if (!loaded) return <div className="wp"><p className="sub">加载中…</p></div>;
   if (locked) return (
@@ -541,11 +800,15 @@ export default function Workplace() {
   const task: WorkplaceTask | undefined = selected?.tasks[taskIndex];
   const visible = scenarios.filter(s => (role === 'all' || s.roleLens === role) && (level === 'all' || s.level === level));
   const practicedSet = new Set(recentAttempts.map(r => r.scenarioId));
+  const savedPhraseIds = new Set(phrasebook.map(p => p.id));
   const latestAttempt = recentAttempts[0];
   const latestScenario = latestAttempt ? scenarios.find(s => s.id === latestAttempt.scenarioId) : undefined;
   const sortedTurnReviews = Object.values(turnReviews).sort((a, b) => a.turnIndex - b.turnIndex);
   const readyTurnCount = sortedTurnReviews.filter(r => Boolean(r.feedback)).length;
   const totalScriptedTurns = countScriptedLearnerTurns(task);
+  const activeAttemptId = attemptId || sortedTurnReviews[sortedTurnReviews.length - 1]?.attemptId || '';
+  const activeReadiness = readinessList.find(r => r.attemptId === activeAttemptId);
+  const activeAsrFlag = asrFlags.find(f => f.attemptId === activeAttemptId);
 
   const showTopCriteriaFallback =
     selected && selected.successCriteria.length > 0 && (
@@ -553,14 +816,27 @@ export default function Workplace() {
       || (feedback.length > 0 && !parseWorkplaceFeedback(feedback[0].feedback, selected.successCriteria).structured)
     );
 
+  const isTopHub = view === 'map' || view === 'phrasebook' || view === 'progress';
+
   return (
     <div className="wp">
-      <p className="crumb"><a href="/">IELTS 备考</a> › <a onClick={goMap}>职场英语</a>{selected && view !== 'map' && <> › <span>{SURFACE_ZH[selected.surface] ?? selected.surface}</span></>}</p>
+      <p className="crumb"><a href="/">IELTS 备考</a> › <a onClick={() => goTopView('map')}>职场英语</a>{selected && !isTopHub && <> › <span>{SURFACE_ZH[selected.surface] ?? selected.surface}</span></>}</p>
+
+      {isTopHub && <>
+        <div className="hub-head">
+          <div>
+            <h1>职场英语 · 日常沟通排练</h1>
+            <p className="sub">面向研发、项目、产品与测试团队 · 练「明天就要用的那句话」· 切换角色 · 按发生频率排序</p>
+          </div>
+          <div className="hub-tabs" role="tablist" aria-label="职场模块切换">
+            <button role="tab" aria-selected={view === 'map'} className={`htab${view === 'map' ? ' on' : ''}`} onClick={() => goTopView('map')}>场景地图</button>
+            <button role="tab" aria-selected={view === 'phrasebook'} className={`htab${view === 'phrasebook' ? ' on' : ''}`} onClick={() => goTopView('phrasebook')}>📌 上会句库（{phrasebook.length}）</button>
+            <button role="tab" aria-selected={view === 'progress'} className={`htab${view === 'progress' ? ' on' : ''}`} onClick={() => goTopView('progress')}>📊 历史与进度（{recentAttempts.length}）</button>
+          </div>
+        </div>
+      </>}
 
       {view === 'map' && <>
-        <h1>职场英语 · 日常沟通排练</h1>
-        <p className="sub">面向研发、项目、产品与测试团队 · 练「明天就要用的那句话」· 切换角色 · 按发生频率排序</p>
-
         {latestScenario && latestAttempt && (
           <div className="resume-bar" role="region" aria-label="继续上次排练">
             <div>
@@ -626,6 +902,110 @@ export default function Workplace() {
         })}
       </>}
 
+      {view === 'phrasebook' && (
+        <div className="panel" role="region" aria-label="我的上会句库">
+          <p className="label">📌 我的上会句库 · 明天开会前 1 分钟速览</p>
+          {phrasebook.length === 0 ? (
+            <p className="note">还没有收藏句式。在任意场景的「① 学 · 短语与语气」里点 ☆ 即可收藏到你的上会小抄。</p>
+          ) : (
+            <div className="pb-list">
+              {phrasebook.map(p => {
+                const sc = scenarios.find(s => s.id === p.scenarioId);
+                return (
+                  <div className="pb-row" key={p.id}>
+                    <div className="pb-main">
+                      <div className="pb-tags">
+                        <span className="mode-badge stage-use">{SURFACE_ZH[p.surface] ?? p.surface}</span>
+                        <span className="mode-badge">{ROLE_ZH[p.roleLens] ?? p.roleLens}</span>
+                        {p.rung && <span className={`step ${p.rung === 'direct' ? 'd' : p.rung === 'softened' ? 's' : 'p'}`}>{p.rung}</span>}
+                      </div>
+                      <b lang="en">{p.en}</b>
+                      {p.zh && <span className="pb-zh">{p.zh}</span>}
+                    </div>
+                    <div className="pb-actions">
+                      <button type="button" className="icon-btn" onClick={() => void copyText(p.id, p.en)}>
+                        {copiedKey === p.id ? '已复制 ✓' : '📋 复制'}
+                      </button>
+                      {sc && <button type="button" className="icon-btn" onClick={() => openScenario(sc)}>去排练</button>}
+                      <button type="button" className="icon-btn danger" onClick={() => removePhraseById(p.id)}>移除</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {view === 'progress' && (
+        <div className="prog-wrap" role="region" aria-label="职场排练历史与诚实进度">
+          <div className="prog-kpis">
+            <div className="panel prog-kpi"><span className="label">已提交排练</span><b>{progressSummary.totalAttempts}</b><small>可核对尝试次数</small></div>
+            <div className="panel prog-kpi"><span className="label">覆盖协作面</span><b>{progressSummary.uniqueSurfaces}</b><small>已练工作场景种类</small></div>
+            <div className="panel prog-kpi"><span className="label">收藏上会句</span><b>{progressSummary.phrasebookCount}</b><small>个人可复用句式</small></div>
+            <div className="panel prog-kpi"><span className="label">自评敢上场</span><b>{progressSummary.readinessCount ? `${progressSummary.readyOrNotesCount}/${progressSummary.readinessCount}` : '—'}</b><small>主观信心自评（非分数）</small></div>
+          </div>
+
+          <div className="panel">
+            <p className="label">按协作面汇总（诚实可观察统计 · 不映射 IELTS Band）</p>
+            {progressSummary.bySurface.length === 0 ? (
+              <p className="note">尚无职场排练记录。完成任意场景排练后，此处将按协作面汇总任务标准观察与你的主观就绪度。</p>
+            ) : (
+              <div className="prog-table">
+                {progressSummary.bySurface.map(row => (
+                  <div className="prog-row" key={row.surface}>
+                    <div>
+                      <b>{SURFACE_ZH[row.surface] ?? row.surface}</b>
+                      <span className="resume-meta"> · {row.attempts} 次排练</span>
+                    </div>
+                    <div className="prog-badges">
+                      {(row.observed + row.partial + row.unobserved) > 0 && (
+                        <span className="mode-badge">✓ {row.observed} · ◐ {row.partial} · ○ {row.unobserved}</span>
+                      )}
+                      {row.latestReadiness && (
+                        <span className={`ready-pill ${READINESS_META[row.latestReadiness].cls}`}>
+                          自评：{READINESS_META[row.latestReadiness].short}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="panel">
+            <p className="label">最近排练档案（点击回看证据与录音）</p>
+            {recentAttempts.length === 0 ? (
+              <p className="note">暂无历史排练记录。</p>
+            ) : (
+              <div className="prog-table">
+                {recentAttempts.map((item, idx) => {
+                  const sc = scenarios.find(s => s.id === item.scenarioId);
+                  const rEntry = item.attemptId ? readinessList.find(r => r.attemptId === item.attemptId) : undefined;
+                  return (
+                    <div className="prog-row" key={item.attemptId || `${item.scenarioId}-${idx}`}>
+                      <div>
+                        <b>{SURFACE_ZH[item.surface || sc?.surface || item.scenarioId] ?? item.scenarioId}</b>
+                        <span className="resume-meta"> · {ROLE_ZH[item.roleLens || sc?.roleLens || ''] ?? ''} · {item.at.slice(0, 10)}</span>
+                      </div>
+                      <div className="prog-badges">
+                        {rEntry && <span className={`ready-pill ${READINESS_META[rEntry.level].cls}`}>{READINESS_META[rEntry.level].short}</span>}
+                        {sc && (
+                          <button type="button" className="btn ghost sm" onClick={() => openRecentFeedback(item)}>
+                            {item.attemptId ? '查看反馈' : '进入场景'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {view === 'scenario' && selected && <>
         <h1>{SURFACE_ZH[selected.surface] ?? selected.surface}</h1>
         <p className="sub">{ROLE_ZH[selected.roleLens]}{selected.level && <> · <span className={`lv lv-${selected.level}`}>{LEVEL_ZH[selected.level] ?? selected.level}</span></>} · {selected.tasks.length} 项练习任务</p>
@@ -644,19 +1024,84 @@ export default function Workplace() {
             <div className="stage-h"><span className={`stage-no stage-${st.key}`}>{st.no}</span><b>{st.title}</b><span className="stage-desc">{st.desc}</span></div>
             {st.key === 'learn' && <>
               <div className="panel">
-                <p className="label">目标短语库</p>
-                {selected.phraseBank.map(([en, zh], i) => <div className="phrase" key={i}><b>{en}</b><span>{zh}</span></div>)}
+                <p className="label">目标短语库（可试听、复制或收藏到上会句库）</p>
+                {selected.phraseBank.map(([en, zh], i) => {
+                  const ttsK = `item:${selected.id}:${selected.version}:phrase:${i}:`;
+                  const pk = phraseKey(selected.id, en);
+                  const saved = savedPhraseIds.has(pk);
+                  return (
+                    <div className="phrase phrase-interactive" key={i}>
+                      <div className="phrase-txt"><b lang="en">{en}</b><span>{zh}</span></div>
+                      <div className="phrase-ops">
+                        <button type="button" className="tts-btn" aria-label={`朗读短语 ${en}`} aria-pressed={playingKey === ttsK}
+                          disabled={ttsLoadingKey === ttsK} onClick={() => void playItemTts('phrase', i)}>
+                          {ttsLoadingKey === ttsK ? '…' : playingKey === ttsK ? '⏸' : '▶'}
+                        </button>
+                        <button type="button" className={`icon-btn${saved ? ' saved' : ''}`} aria-pressed={saved}
+                          aria-label={saved ? `取消收藏 ${en}` : `收藏短语 ${en}`}
+                          onClick={() => togglePhraseSave(en, zh)}>
+                          {saved ? '★ 已藏' : '☆ 收藏'}
+                        </button>
+                        <button type="button" className="icon-btn" onClick={() => void copyText(pk, en)}>
+                          {copiedKey === pk ? '已复制' : '📋'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
               {selected.collocations.length > 0 && <div className="panel">
                 <p className="label">常用搭配</p>
-                {selected.collocations.map(([en, zh], i) => <div className="phrase" key={i}><b>{en}</b><span>{zh}</span></div>)}
+                {selected.collocations.map(([en, zh], i) => {
+                  const ttsK = `item:${selected.id}:${selected.version}:collocation:${i}:`;
+                  const pk = phraseKey(selected.id, en);
+                  const saved = savedPhraseIds.has(pk);
+                  return (
+                    <div className="phrase phrase-interactive" key={i}>
+                      <div className="phrase-txt"><b lang="en">{en}</b><span>{zh}</span></div>
+                      <div className="phrase-ops">
+                        <button type="button" className="tts-btn" aria-label={`朗读搭配 ${en}`} aria-pressed={playingKey === ttsK}
+                          disabled={ttsLoadingKey === ttsK} onClick={() => void playItemTts('collocation', i)}>
+                          {ttsLoadingKey === ttsK ? '…' : playingKey === ttsK ? '⏸' : '▶'}
+                        </button>
+                        <button type="button" className={`icon-btn${saved ? ' saved' : ''}`} aria-pressed={saved}
+                          onClick={() => togglePhraseSave(en, zh)}>
+                          {saved ? '★ 已藏' : '☆ 收藏'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>}
               {selected.registerLadders.length > 0 && <div className="panel">
-                <p className="label">Register 阶梯 · 语气三档</p>
+                <p className="label">Register 阶梯 · 语气三档（试听对比不同委婉度）</p>
                 {selected.registerLadders.map((l, i) => <div key={i}>
-                  <div className="rung"><span className="step d">direct</span><span className="txt">{l.direct}</span></div>
-                  <div className="rung"><span className="step s">softened</span><span className="txt">{l.softened}</span></div>
-                  <div className="rung"><span className="step p">diplomatic</span><span className="txt">{l.diplomatic}</span></div>
+                  {(['direct', 'softened', 'diplomatic'] as const).map(rung => {
+                    const textVal = l[rung];
+                    const ttsK = `item:${selected.id}:${selected.version}:register:${i}:${rung}`;
+                    const pk = phraseKey(selected.id, textVal, rung);
+                    const saved = savedPhraseIds.has(pk);
+                    const cls = rung === 'direct' ? 'd' : rung === 'softened' ? 's' : 'p';
+                    return (
+                      <div className="rung rung-interactive" key={rung}>
+                        <span className={`step ${cls}`}>{rung}</span>
+                        <span className="txt" lang="en">{textVal}</span>
+                        <div className="phrase-ops">
+                          <button type="button" className="tts-btn" aria-label={`朗读 ${rung} 语气`} aria-pressed={playingKey === ttsK}
+                            disabled={ttsLoadingKey === ttsK} onClick={() => void playItemTts('register', i, rung)}>
+                            {ttsLoadingKey === ttsK ? '…' : playingKey === ttsK ? '⏸' : '▶'}
+                          </button>
+                          <button type="button" className={`icon-btn${saved ? ' saved' : ''}`} aria-pressed={saved}
+                            onClick={() => togglePhraseSave(textVal, `${SURFACE_ZH[selected.surface] ?? selected.surface} · ${rung}`, rung)}>
+                            {saved ? '★' : '☆'}
+                          </button>
+                          <button type="button" className="icon-btn" onClick={() => void copyText(pk, textVal)}>
+                            {copiedKey === pk ? '✓' : '📋'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>)}
               </div>}
             </>}
@@ -686,7 +1131,7 @@ export default function Workplace() {
             ? '剧本模拟 · 录音提交后后台评审，连贯推进整场会议（无 band · 无虚假同事反应）'
             : task.kind === 'clarify-mcq'
               ? '① 学 · 理解自测 · 选出判断，教练对照正确答案讲解'
-              : '③ 用 · 异步写作 · 提交后按职场任务维度给出证据化反馈'}</p>
+              : '③ 用 · 职场异步写作工作台 · 支持首稿→二稿词级对照修订'}</p>
 
         {task.kind !== 'clarify-mcq' && (
           <details className="cheatsheet">
@@ -729,16 +1174,20 @@ export default function Workplace() {
               </button>)}
             </div>
           </>}
-          {task.kind === 'written-artifact' && <>
-            <div className="write-head">
-              <p className="label">体裁：{task.genre}</p>
-              <span className={`wc${wordCount(response) >= task.wordRange[0] && wordCount(response) <= task.wordRange[1] ? ' ok' : ''}`}>
-                当前 {wordCount(response)} 词 · 目标 {task.wordRange[0]}–{task.wordRange[1]} 词
-              </span>
-            </div>
-            <div className="template"><b>结构脚手架：</b>{task.structureHints.join(' → ')}</div>
-            <textarea value={response} onChange={e => setResponse(e.target.value)} placeholder={task.brief} />
-          </>}
+
+          {task.kind === 'written-artifact' && (
+            <WorkplaceWritingStudio
+              genre={task.genre}
+              brief={task.brief}
+              wordRange={task.wordRange}
+              structureHints={task.structureHints}
+              value={response}
+              onChange={setResponse}
+              firstDraft={firstDraft}
+              previousFeedback={firstDraftFeedback}
+            />
+          )}
+
           {(task.kind === 'spoken-turn' || task.kind === 'conversation' || task.kind === 'meeting') && (() => {
             const scripted = task.kind === 'conversation' || task.kind === 'meeting';
             const turn = scripted ? task.turns[convCursor] : null;
@@ -764,6 +1213,29 @@ export default function Workplace() {
                   </label>
                 </div>
               )}
+
+              {task.kind === 'meeting' && (
+                <div className="listen-bar" role="toolbar" aria-label="会议听力与播放控制">
+                  <button type="button" className="btn sm" onClick={() => void toggleAutoPlayMeeting()}>
+                    {autoPlaying ? '⏸ 停止连播' : '▶ 自动连播到我发言'}
+                  </button>
+                  <div className="seg-group" role="group" aria-label="字幕模式">
+                    {([['blind', '盲听'], ['en', '仅英文'], ['both', '中英对照']] as const).map(([mode, lbl]) => (
+                      <button key={mode} type="button" aria-pressed={subtitleMode === mode}
+                        className={`seg-btn${subtitleMode === mode ? ' on' : ''}`}
+                        onClick={() => setSubtitleMode(mode)}>{lbl}</button>
+                    ))}
+                  </div>
+                  <div className="seg-group" role="group" aria-label="播放语速">
+                    {PLAY_RATES.map(r => (
+                      <button key={r} type="button" aria-pressed={playRate === r}
+                        className={`seg-btn${playRate === r ? ' on' : ''}`}
+                        onClick={() => { setPlayRate(r); if (audioRef.current) audioRef.current.playbackRate = r; }}>{r}×</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {task.kind === 'conversation' && <>
                 <div className="note">ⓘ 会议问答的专项预演：对手台词为剧本模拟（非真实同事反应）；反馈只评估你自己的输出。</div>
                 <div className="conv">
@@ -780,24 +1252,44 @@ export default function Workplace() {
                       : null)}
                 </div>
               </>}
+
               {task.kind === 'meeting' && <>
                 <div className="note">ⓘ {task.setting} · 参与者发言为剧本模拟（合成音色，非真人）；反馈只评估你自己的输出。</div>
                 <div className="conv">
-                  {task.turns.slice(0, visibleLimit).map((x, i) => x.kind === 'say'
-                    ? <div className={`conv-bubble${x.move === 'question' ? ' q' : ''}${x.move === 'close' ? ' close' : ''}`} key={i} role="group" aria-label={`${roleLabel(x.role)} ${moveZh[x.move]}`}>
-                        <span className="conv-role"><span className="sim-badge">模拟</span>{roleLabel(x.role)}<span className="move-tag">{moveZh[x.move]}</span>
-                          {x.to && <> → {x.to === 'learner' ? '你' : roleLabel(x.to)}</>}
-                          <button className="tts-btn" aria-pressed={playing === i} aria-label={`播放 ${roleLabel(x.role)} 的发言`}
-                            disabled={ttsLoading === i} onClick={() => playSay(i)}>{ttsLoading === i ? '…' : playing === i ? '⏸' : '▶'}</button></span>
-                        <span className="conv-en">{x.en}</span>
-                        <span className="conv-zh">{x.zh}</span>
-                        {ttsError === i && <span className="conv-zh">语音不可用，可读上方文本。</span>}
-                      </div>
-                    : (i < convCursor || meetingFinished || stepWaitingNext === i) && x.kind === 'act' && turnReviews[i]
+                  {task.turns.slice(0, visibleLimit).map((x, i) => {
+                    if (x.kind === 'say') {
+                      const sayKey = `say:${selected.id}:${selected.version}:${taskIndex}:${i}`;
+                      const isPlaying = playingKey === sayKey;
+                      const isLoading = ttsLoadingKey === sayKey;
+                      const isRevealed = Boolean(revealedTurns[i]);
+                      const showEn = subtitleMode !== 'blind' || isRevealed;
+                      const showZh = subtitleMode === 'both' || isRevealed;
+                      return (
+                        <div className={`conv-bubble${x.move === 'question' ? ' q' : ''}${x.move === 'close' ? ' close' : ''}${isPlaying ? ' speaking' : ''}`}
+                          key={i} role="group" aria-label={`${roleLabel(x.role)} ${moveZh[x.move]}`}>
+                          <span className="conv-role">
+                            <span className="sim-badge">模拟</span>{roleLabel(x.role)}<span className="move-tag">{moveZh[x.move]}</span>
+                            {x.to && <> → {x.to === 'learner' ? '你' : roleLabel(x.to)}</>}
+                            {subtitleMode !== 'both' && (
+                              <button type="button" className="icon-btn" onClick={() => setRevealedTurns(prev => ({ ...prev, [i]: !prev[i] }))}>
+                                {isRevealed ? '收起文本' : subtitleMode === 'blind' ? '看原文' : '译'}
+                              </button>
+                            )}
+                            <button className="tts-btn" aria-pressed={isPlaying} aria-label={`播放 ${roleLabel(x.role)} 的发言`}
+                              disabled={isLoading} onClick={() => void playSay(i)}>{isLoading ? '…' : isPlaying ? '⏸' : '▶'}</button>
+                          </span>
+                          {showEn ? <span className="conv-en">{x.en}</span> : <span className="conv-zh">🎧 盲听模式：点击右上 ▶ 收听语音，或点「看原文」查看台词。</span>}
+                          {showZh && <span className="conv-zh">{x.zh}</span>}
+                          {ttsErrorKey === sayKey && <span className="conv-zh">语音不可用，可展开文本阅读。</span>}
+                        </div>
+                      );
+                    }
+                    return (i < convCursor || meetingFinished || stepWaitingNext === i) && x.kind === 'act' && turnReviews[i]
                       ? <div className="conv-mine" key={i}>
                           🎙 {actZh[x.expect]} · {turnReviews[i].feedback ? '✓ 反馈已就绪' : turnReviews[i].error ? '⚠ 评审失败' : '⏳ 后台评审中…'}
                         </div>
-                      : null)}
+                      : null;
+                  })}
                 </div>
               </>}
 
@@ -851,7 +1343,7 @@ export default function Workplace() {
             <div className="btnrow">
               <button className="btn"
                 disabled={busy || pending || uploading || micMode === 'recording' || (task.kind === 'written-artifact' || task.kind === 'clarify-mcq' ? !response.trim() : !recordingId)}
-                onClick={submit}>{pending ? '评审中…' : busy ? '提交中…' : task.kind === 'clarify-mcq' ? '提交选择并获取讲解 →' : task.kind === 'written-artifact' ? '提交并获取反馈 →' : (task.kind === 'meeting' || task.kind === 'conversation') && !stepMode ? '提交本回合并继续会议 →' : '提交录音并获取反馈 →'}</button>
+                onClick={submit}>{pending ? '评审中…' : busy ? '提交中…' : task.kind === 'clarify-mcq' ? '提交选择并获取讲解 →' : task.kind === 'written-artifact' ? (firstDraft ? '提交二稿并对比变化 →' : '提交并获取反馈 →') : (task.kind === 'meeting' || task.kind === 'conversation') && !stepMode ? '提交本回合并继续会议 →' : '提交录音并获取反馈 →'}</button>
               <button className="btn ghost" onClick={() => setView('scenario')}>返回场景</button>
             </div>
           )}
@@ -887,10 +1379,12 @@ export default function Workplace() {
               evidence={r.evidence}
               recordingId={r.recordingId}
               successCriteria={selected?.successCriteria ?? []}
+              onFlagAsr={note => saveAsrFlag(r.attemptId, note)}
+              asrFlagSaved={asrFlags.find(f => f.attemptId === r.attemptId)?.note}
             />
           ) : (
             <div className="panel wait-panel" key={r.turnIndex} role="status">
-              <p className="label">第 {idx + 1} 次发言回合（剧本第 ${r.turnIndex + 1} 轮）</p>
+              <p className="label">第 {idx + 1} 次发言回合（剧本第 {r.turnIndex + 1} 轮）</p>
               <p className="wait-main">{r.error ? `⚠ ${r.error}` : `🎧 ${stageStatusLabel(r.state, r.stage, r.kind)}`}</p>
             </div>
           ))}
@@ -903,19 +1397,47 @@ export default function Workplace() {
             evidence={f.evidence}
             recordingId={feedbackRecordingId}
             successCriteria={selected?.successCriteria ?? []}
+            previousFeedbackText={activePrior?.feedback}
+            previousQuote={activePrior?.quote}
+            onFlagAsr={activeAttemptId ? note => saveAsrFlag(activeAttemptId, note) : undefined}
+            asrFlagSaved={activeAsrFlag?.note}
           />
         ))}
+
+        {(feedback.length > 0 || readyTurnCount > 0) && activeAttemptId && selected && (
+          <div className="panel ready-card" role="region" aria-label="明天敢不敢用主观就绪度自评">
+            <div className="ready-head">
+              <b>明天真实工作里，这段表达你敢用吗？</b>
+              <span className="mode-badge">主观信心自评 · 非客观能力评分</span>
+            </div>
+            <div className="ready-btns">
+              {(['not_ready', 'with_notes', 'ready'] as const).map(lv => (
+                <button
+                  key={lv}
+                  type="button"
+                  aria-pressed={activeReadiness?.level === lv}
+                  className={`rchip${activeReadiness?.level === lv ? ' on' : ''}`}
+                  onClick={() => saveReadiness(activeAttemptId, lv)}
+                >
+                  {READINESS_META[lv].label}
+                </button>
+              ))}
+            </div>
+            {stateNotice && <p className="sl-hint" role="status">{stateNotice}</p>}
+          </div>
+        )}
 
         <div className="note">ⓘ 本反馈只断言可测量、可引用的内容，不映射 IELTS band，不声称「达到某级职场英语水平」。口语沿用 T1 prosody + T3 self-listen（T2 已退役）。</div>
         <div className="btnrow">
           {task?.kind === 'spoken-turn'
-            ? <button className="btn ghost" onClick={() => { resetVoice(); setView('practice'); }}>🎙 再录一版</button>
+            ? <button className="btn ghost" onClick={startRetryWithCompare}>🎙 再录一版（带前后对照）</button>
             : task?.kind === 'conversation' || task?.kind === 'meeting'
               ? <button className="btn ghost" onClick={() => startTask(taskIndex)}>🎭 再演一遍</button>
               : task?.kind === 'clarify-mcq'
                 ? <button className="btn ghost" onClick={() => { setResponse(''); setView('practice'); }}>📖 再测一次</button>
-                : <button className="btn ghost" onClick={() => setView('practice')}>✍️ 二稿改进</button>}
-          <button className="btn ghost" onClick={goMap}>回到场景地图</button>
+                : <button className="btn ghost" onClick={startRetryWithCompare}>✍️ 二稿改进（带词级 Diff）</button>}
+          <button className="btn ghost" onClick={() => goTopView('progress')}>📊 查看历史与进度</button>
+          <button className="btn ghost" onClick={() => goTopView('map')}>回到场景地图</button>
         </div>
       </>}
     </div>
