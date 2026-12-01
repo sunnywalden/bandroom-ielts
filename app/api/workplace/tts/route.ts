@@ -78,23 +78,62 @@ export async function POST(request: Request) {
 
   const body = await limitedBody(request, 4096);
   if (body instanceof Response) return body;
-  let input: { scenarioId?: string; scenarioVersion?: string; taskIndex?: number; turnIndex?: number };
+  let input: {
+    scenarioId?: string;
+    scenarioVersion?: string;
+    kind?: "meeting" | "phrase" | "collocation" | "register";
+    taskIndex?: number;
+    turnIndex?: number;
+    index?: number;
+    rung?: "direct" | "softened" | "diplomatic";
+  };
   try { input = JSON.parse(new TextDecoder().decode(body)); } catch { return json({ error: "invalid_request" }, 400); }
   const scenarioId = typeof input.scenarioId === "string" ? input.scenarioId.trim() : "";
-  const taskIndex = input.taskIndex, turnIndex = input.turnIndex;
-  if (!scenarioId || scenarioId.length > 120 || !Number.isInteger(taskIndex) || !Number.isInteger(turnIndex)
-    || (taskIndex as number) < 0 || (taskIndex as number) > 5 || (turnIndex as number) < 0 || (turnIndex as number) > 15)
+  if (!scenarioId || scenarioId.length > 120) return json({ error: "invalid_request" }, 400);
+
+  const kind = input.kind ?? "meeting";
+  if (kind !== "meeting" && kind !== "phrase" && kind !== "collocation" && kind !== "register") {
     return json({ error: "invalid_request" }, 400);
+  }
 
-  const scenario = await readScenario(user.userId, scenarioId, input.scenarioVersion);
-  if (!scenario) return json({ error: "scenario_not_found" }, 404);
-  const task = scenario.tasks[taskIndex as number];
-  if (task?.kind !== "meeting") return json({ error: "task_not_meeting" }, 422);
-  const turn = task.turns[turnIndex as number];
-  if (turn?.kind !== "say") return json({ error: "turn_not_say" }, 422);
+  let speakText = "";
+  let voice = DEFAULT_VOICE;
 
-  const voice = task.roles.find(r => r.key === turn.role)?.voice || DEFAULT_VOICE;
-  const sha = await sha256Hex(`${TTS_MODEL}|${voice}|${TTS_LANGUAGE}|wav2|${turn.en}`);
+  if (kind === "meeting") {
+    const taskIndex = input.taskIndex, turnIndex = input.turnIndex;
+    if (!Number.isInteger(taskIndex) || !Number.isInteger(turnIndex)
+      || (taskIndex as number) < 0 || (taskIndex as number) > 5 || (turnIndex as number) < 0 || (turnIndex as number) > 15)
+      return json({ error: "invalid_request" }, 400);
+    const scenario = await readScenario(user.userId, scenarioId, input.scenarioVersion);
+    if (!scenario) return json({ error: "scenario_not_found" }, 404);
+    const task = scenario.tasks[taskIndex as number];
+    if (task?.kind !== "meeting") return json({ error: "task_not_meeting" }, 422);
+    const turn = task.turns[turnIndex as number];
+    if (turn?.kind !== "say") return json({ error: "turn_not_say" }, 422);
+    speakText = turn.en;
+    voice = task.roles.find(r => r.key === turn.role)?.voice || DEFAULT_VOICE;
+  } else {
+    // Phase B4: server-authoritative TTS for published phraseBank / collocations / registerLadders.
+    const index = input.index;
+    if (!Number.isInteger(index) || (index as number) < 0 || (index as number) > 11) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    if (kind === "register" && input.rung !== "direct" && input.rung !== "softened" && input.rung !== "diplomatic") {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const scenario = await readScenario(user.userId, scenarioId, input.scenarioVersion);
+    if (!scenario) return json({ error: "scenario_not_found" }, 404);
+    let rawText: string | undefined;
+    if (kind === "phrase") rawText = scenario.phraseBank[index as number]?.[0];
+    else if (kind === "collocation") rawText = scenario.collocations[index as number]?.[0];
+    else rawText = scenario.registerLadders[index as number]?.[input.rung!];
+    if (!rawText) return json({ error: "item_not_found" }, 422);
+    // Clean template placeholders like "…" for natural spoken pronunciation.
+    speakText = rawText.replace(/[…]+|\.{3,}/g, " something ").replace(/\s+/g, " ").trim();
+    if (!speakText) return json({ error: "item_not_found" }, 422);
+  }
+
+  const sha = await sha256Hex(`${TTS_MODEL}|${voice}|${TTS_LANGUAGE}|wav2|${speakText}`);
   const key = ttsKey(sha);
   const cached = await e.BUCKET.get(key);
   if (cached) return new Response(cached.body, { headers: { "Content-Type": cached.httpMetadata?.contentType ?? "audio/wav", "Cache-Control": "private, max-age=86400" } });
@@ -105,8 +144,8 @@ export async function POST(request: Request) {
     catch (error) { if (error instanceof QuotaError) return quotaResponse(error); throw error; }
   }
   try {
-    let url = await synthesize(turn.en, voice, e.DASHSCOPE_API_KEY);
-    if (!url && voice !== DEFAULT_VOICE) url = await synthesize(turn.en, DEFAULT_VOICE, e.DASHSCOPE_API_KEY);
+    let url = await synthesize(speakText, voice, e.DASHSCOPE_API_KEY);
+    if (!url && voice !== DEFAULT_VOICE) url = await synthesize(speakText, DEFAULT_VOICE, e.DASHSCOPE_API_KEY);
     if (!url) return json({ error: "tts_unavailable" }, 503);
     // DashScope returns a plain-HTTP OSS URL; Workers subrequests require HTTPS.
     const audioUrl = url.replace(/^http:\/\//i, "https://");

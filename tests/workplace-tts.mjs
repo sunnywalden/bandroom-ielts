@@ -62,7 +62,9 @@ await grantEntitlement(db, "u1", "workplace", "admin");
 const scenario = await parseScenario({
   id: "standup-frontend", version: "v3", surface: "standup", roleLens: "frontend",
   situation: { zh: "站会", en: "Standup" },
-  phraseBank: [["Yesterday I …", "昨天我…"]], collocations: [], registerLadders: [],
+  phraseBank: [["Yesterday I …", "昨天我…"]],
+  collocations: [["breaking change", "破坏性变更"]],
+  registerLadders: [{ direct: "Fix this.", softened: "Could we fix this?", diplomatic: "Could we align on a fix before freeze?" }],
   tasks: [{
     kind: "meeting", title: "站会", setting: "每日站会",
     roles: [{ key: "pm", label: "PM", voice: "Ryan" }, { key: "backend", label: "后端", voice: "BadVoice" }],
@@ -205,4 +207,33 @@ test("requires the X-Bandroom-Account header (client contract)", async () => {
   }));
   assert.equal(res.status, 428);
   assert.equal((await res.json()).error, "refresh_account");
+});
+
+test("Phase B4: synthesizes published phraseBank, collocations, and registerLadders without client text injection", async () => {
+  clearTtsCache();
+  const pRes = await POST(new Request(url + "/api/workplace/tts", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Bandroom-Account": "u1" },
+    body: JSON.stringify({ scenarioId: "standup-frontend", scenarioVersion: "v3", kind: "phrase", index: 0, text: "INJECTED" }),
+  }));
+  assert.equal(pRes.status, 200);
+  assert.equal(lastSynthBody.input.text, "Yesterday I something");
+
+  const rRes = await POST(new Request(url + "/api/workplace/tts", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Bandroom-Account": "u1" },
+    body: JSON.stringify({ scenarioId: "standup-frontend", scenarioVersion: "v3", kind: "register", index: 0, rung: "diplomatic" }),
+  }));
+  assert.equal(rRes.status, 200);
+  assert.equal(lastSynthBody.input.text, "Could we align on a fix before freeze?");
+
+  const badRung = await POST(new Request(url + "/api/workplace/tts", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Bandroom-Account": "u1" },
+    body: JSON.stringify({ scenarioId: "standup-frontend", scenarioVersion: "v3", kind: "register", index: 0, rung: "angry" }),
+  }));
+  assert.equal(badRung.status, 400);
+
+  const oob = await POST(new Request(url + "/api/workplace/tts", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Bandroom-Account": "u1" },
+    body: JSON.stringify({ scenarioId: "standup-frontend", scenarioVersion: "v3", kind: "collocation", index: 9 }),
+  }));
+  assert.equal(oob.status, 422);
 });
