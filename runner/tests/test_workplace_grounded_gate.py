@@ -75,9 +75,19 @@ def test_build_prompt_ielts_byte_identical():
 def test_build_prompt_includes_transcript_for_workplace():
     words = [{"word": "Yesterday", "start": 0.0, "end": 0.5, "probability": 0.9},
              {"word": "migration", "start": 0.5, "end": 1.0, "probability": 0.9}]
-    _, user = grounded_audio.build_prompt(_attempt(), {}, day=1, transcript=words)
+    ctx = {
+        "contextKind": "workplace",
+        "taskKind": "meeting",
+        "successCriteria": CRITERIA,
+        "collocations": [["deprecation window", "弃用窗口"], ["contract test", "契约测试"]],
+    }
+    _, user = grounded_audio.build_prompt(_attempt(ctx), {}, day=1, transcript=words)
     assert "学习者原话" in user
     assert "Yesterday migration" in user
+    assert "IT 职场高频术语参考" in user
+    assert "3 p.m." in user
+    assert "deprecation window" in user
+    assert "contract test" in user
 
 
 def test_build_prompt_ielts_ignores_transcript():
@@ -87,6 +97,7 @@ def test_build_prompt_ielts_ignores_transcript():
     _, without_t = grounded_audio.build_prompt(attempt, {}, day=1)
     assert with_t == without_t
     assert "学习者原话" not in with_t
+    assert "IT 职场高频术语参考" not in with_t
 
 
 def test_workplace_prompt_keeps_grounded_contract():

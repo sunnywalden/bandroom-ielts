@@ -159,3 +159,81 @@
 .wp .honesty-drawer summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 .wp .honesty-body{margin-top:10px;display:flex;flex-direction:column;gap:8px}
 .wp .honesty-block{white-space:pre-wrap;font-size:12px;color:var(--ink3);line-height:1.6}
+
+/* Phase B: Hub tabs, phrasebook, progress, listening controls, writing studio, micro-drill & readiness */
+.wp .hub-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.wp .hub-head .sub{margin-bottom:4px}
+.wp .hub-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.wp .htab{border:1px solid var(--line);background:var(--card);color:var(--ink2);font:inherit;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:10px;cursor:pointer}
+.wp .htab.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.wp .phrase-interactive,.wp .rung-interactive{justify-content:space-between;align-items:center}
+.wp .phrase-txt{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;flex:1}
+.wp .phrase-ops{display:inline-flex;gap:6px;align-items:center;flex:none}
+.wp .icon-btn{border:1px solid var(--line);background:var(--card);color:var(--ink2);font:inherit;font-size:11.5px;padding:3px 9px;border-radius:99px;cursor:pointer;white-space:nowrap}
+.wp .icon-btn:hover{border-color:var(--teal-line);color:var(--teal)}
+.wp .icon-btn.saved{background:var(--teal-soft);border-color:var(--teal-line);color:var(--teal);font-weight:600}
+.wp .icon-btn.danger:hover{border-color:#d98a8a;color:#b43a3a}
+.wp .pb-list,.wp .prog-table{display:flex;flex-direction:column;gap:10px}
+.wp .pb-row,.wp .prog-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:var(--soft)}
+.wp .pb-main{display:flex;flex-direction:column;gap:4px;flex:1;min-width:220px}
+.wp .pb-tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.wp .pb-zh{font-size:12.5px;color:var(--ink3)}
+.wp .pb-actions,.wp .prog-badges{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.wp .prog-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:4px}
+.wp .prog-kpi{display:flex;flex-direction:column;gap:4px;padding:16px 18px}
+.wp .prog-kpi b{font-size:24px;line-height:1.1;color:var(--teal)}
+.wp .prog-kpi small{font-size:11.5px;color:var(--ink3)}
+.wp .ready-pill{font-size:11px;font-weight:650;padding:2px 9px;border-radius:99px}
+.wp .ready-pill.r-high{background:var(--teal-soft);color:var(--teal)}
+.wp .ready-pill.r-mid{background:var(--bronze-soft);color:var(--bronze)}
+.wp .ready-pill.r-low{background:var(--card);border:1px solid var(--line);color:var(--ink2)}
+
+/* B1: Listening controls */
+.wp .listen-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;background:var(--soft);border:1px solid var(--line);border-radius:11px}
+.wp .seg-group{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;background:var(--card)}
+.wp .seg-btn{border:0;background:transparent;color:var(--ink2);font:inherit;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer}
+.wp .seg-btn.on{background:var(--teal);color:#fff}
+.wp .conv-bubble.speaking{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-soft)}
+
+/* B2: 10s micro-drill, before/after compare & ASR flag */
+.wp .fb-next-head,.wp .fb-quote-head,.wp .ready-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.wp .fb-next-head .label,.wp .fb-quote-head .label{margin:0}
+.wp .micro-drill{margin-top:12px;padding-top:12px;border-top:1px solid var(--teal-line)}
+.wp .micro-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:10px}
+.wp .micro-col{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.wp .micro-col audio{width:100%}
+.wp .cmp-box{border:1px solid var(--teal-line);border-radius:12px;padding:14px 16px;background:var(--soft)}
+.wp .cmp-list{display:flex;flex-direction:column;gap:7px;margin-bottom:10px}
+.wp .cmp-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;padding:6px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line)}
+.wp .cmp-row.changed{border-color:var(--teal-line)}
+.wp .cmp-arrow{display:inline-flex;align-items:center;gap:4px}
+.wp .sl-link{border:0;background:transparent;color:var(--teal);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline}
+.wp .asr-flag-box{margin-top:8px;padding:10px 12px;background:var(--soft);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:8px}
+.wp .asr-flag-row{display:flex;gap:8px;flex-wrap:wrap}
+.wp .asr-flag-row input{flex:1;min-width:200px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;background:var(--card);color:var(--ink)}
+.wp .ready-card{border-color:var(--teal-line)}
+.wp .ready-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+
+/* B3: Artifact-Native Writing Studio */
+.wp .ws-wrap{display:flex;flex-direction:column;gap:10px}
+.wp .ws-chrome{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.wp .ws-chrome-left,.wp .ws-chrome-right{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.wp .ws-badge{font-size:11px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--teal-soft);color:var(--teal);border:1px solid var(--teal-line)}
+.wp .ws-brief{font-size:13px;color:var(--ink2);background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:10px 13px}
+.wp .ws-hints,.wp .ws-prefix-row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.wp .ws-hints-label{font-size:12px;color:var(--ink3);font-weight:600}
+.wp .ws-hint-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:var(--soft);cursor:pointer}
+.wp .ws-hint-chip.checked{background:var(--teal-soft);border-color:var(--teal-line);color:var(--teal)}
+.wp .ws-chip-btn{border:1px solid var(--teal-line);background:var(--card);color:var(--teal);font:12px ui-monospace,Menlo,monospace;padding:3px 9px;border-radius:7px;cursor:pointer}
+.wp .ws-rev-panel{border:1px solid var(--teal-line);border-radius:11px;padding:12px 14px;background:var(--soft);display:flex;flex-direction:column;gap:8px}
+.wp .ws-rev-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.wp .ws-rev-head .label{margin:0}
+.wp .ws-rev-state{font-size:12px;color:var(--ink3)}
+.wp .ws-rev-state.changed{color:var(--teal);font-weight:600}
+.wp .ws-fb-ref{font-size:12.5px}
+.wp .ws-fb-ref summary{cursor:pointer;color:var(--teal);font-weight:600}
+.wp .ws-fb-ref-body{white-space:pre-wrap;margin-top:6px;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:8px;max-height:180px;overflow:auto}
+.wp .ws-diff{font:13.5px/1.7 ui-monospace,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:10px 12px;white-space:pre-wrap}
+.wp .ws-del{background:#fbe9e7;color:#a83328;text-decoration:line-through;padding:0 3px;border-radius:3px}
+.wp .ws-ins{background:#e3f3ea;color:#0f6b5c;text-decoration:none;padding:0 3px;border-radius:3px;font-weight:600}
+
