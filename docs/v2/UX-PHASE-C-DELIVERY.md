@@ -4,6 +4,7 @@
 - 代码：PR #87 · `main` @ `e2e853e`（`feat(workplace): deliver UX Phase C — 99-pack role depth, 92 rich v7 meetings, Weekly Pack, 5-Min Quick Prep, and sanitized custom context`）
 - 路线图依据：`docs/v2/UX-ENHANCEMENT-ROADMAP.md` §2 Phase C（C1–C4）与 §0 已拍板决策
 - 前序：Phase A（PR #85 · `001c7b2`）、Phase B（PR #86 · `47955aa`）均已上线
+- 生产浏览器验收：[UX-PHASE-C-ACCEPTANCE.md](UX-PHASE-C-ACCEPTANCE.md)（2026-12-01，含周排练包卡片缺陷修复 PR #89 · `ad13a6e`）
 
 ---
 
