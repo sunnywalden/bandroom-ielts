@@ -96,6 +96,7 @@ import { postmortemFullstack } from "./postmortem-fullstack";
 import { postmortemFrontend } from "./postmortem-frontend";
 import { postmortemQa } from "./postmortem-qa";
 import { postmortemProjectManager } from "./postmortem-project-manager";
+import { phaseCPacks } from "./phase-c-packs";
 import { meetingScripts } from "./meetings";
 
 // Base packs as authored (base v1). The meeting layer (meetings.ts) owns EVERY
@@ -185,6 +186,7 @@ const basePacks: ScenarioInput[] = [
   postmortemFrontend,
   postmortemQa,
   postmortemProjectManager,
+  ...phaseCPacks,
 ];
 
 // Difficulty gradient (design review P1-B): one documented rubric, applied per
@@ -192,9 +194,11 @@ const basePacks: ScenarioInput[] = [
 // - foundation: predictable solo output on a fixed structure (30s standup
 //   update, async note) — the learner controls the whole turn.
 // - working: evidence-based review and clarification with register control
-//   (code/test/design-adjacent critique, triage, debugging, sync, demo, retro).
+//   (code/test/design-adjacent critique, triage, debugging, sync, demo, retro,
+//   customer discovery, facilitation, dependency sync, metric storytelling).
 // - advanced: high-stakes multi-party negotiation under ambiguity (kickoff
-//   commitments, design critique trade-offs, incident postmortem).
+//   commitments, design critique trade-offs, incident postmortem, escalation,
+//   stakeholder pushback, release go/no-go gate).
 export const SURFACE_LEVEL: Record<Surface, Level> = {
   standup: "foundation",
   "async-message": "foundation",
@@ -206,9 +210,16 @@ export const SURFACE_LEVEL: Record<Surface, Level> = {
   "weekly-sync": "working",
   demo: "working",
   retro: "working",
+  "customer-discovery": "working",
+  facilitation: "working",
+  "dependency-sync": "working",
+  "metric-storytelling": "working",
   kickoff: "advanced",
   "design-critique": "advanced",
   postmortem: "advanced",
+  escalation: "advanced",
+  "stakeholder-pushback": "advanced",
+  "release-gate": "advanced",
   interview: "advanced",
 };
 

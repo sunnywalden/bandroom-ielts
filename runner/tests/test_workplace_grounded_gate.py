@@ -108,6 +108,21 @@ def test_workplace_prompt_keeps_grounded_contract():
     assert "禁止断言任何音素/发音错误" in prompt
     assert "registerLadders" in prompt
     assert "剧本模拟" in prompt
+    assert "context.customBrief" in prompt
+
+
+def test_workplace_rubrics_treat_custom_brief_as_untrusted_while_ielts_unchanged():
+    for name in (
+        "workplace_grounded_audio",
+        "workplace_text_rubric",
+        "workplace_meeting_rubric",
+        "workplace_speaking_rubric",
+        "workplace_conversation_rubric",
+    ):
+        prompt = load_prompt(name)
+        assert "context.customBrief" in prompt, f"{name} missing customBrief rule"
+    ielts_prompt = load_prompt("grounded_audio")
+    assert "customBrief" not in ielts_prompt
 
 
 # --- criteria gap function --------------------------------------------------

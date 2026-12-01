@@ -237,3 +237,24 @@
 .wp .ws-del{background:#fbe9e7;color:#a83328;text-decoration:line-through;padding:0 3px;border-radius:3px}
 .wp .ws-ins{background:#e3f3ea;color:#0f6b5c;text-decoration:none;padding:0 3px;border-radius:3px;font-weight:600}
 
+/* Phase C3 & C4: Weekly Rehearsal Pack, 5-Min Quick Prep & Sanitized Custom Context */
+.wp .weekly-bar{background:var(--card);border:1px solid var(--teal-line);border-radius:14px;padding:14px 16px;margin:0 0 14px;display:flex;flex-direction:column;gap:10px}
+.wp .weekly-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.wp .weekly-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wp .weekly-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.wp .wcard{background:var(--soft);border:1px solid var(--line);border-radius:11px;padding:11px 13px;display:flex;flex-direction:column;gap:7px}
+.wp .wcard-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.wp .wcard-ops{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.wp .sc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.wp .sc-head .sub{margin-bottom:4px}
+.wp .sc-quick-ops{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.wp .qp-card{white-space:pre-wrap;font:13px/1.65 ui-monospace,Menlo,monospace;background:var(--soft);border:1px solid var(--teal-line);border-radius:10px;padding:13px 15px;margin:0}
+.wp .custom-ctx{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 15px;margin:0 0 14px}
+.wp .custom-ctx summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--teal);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wp .custom-ctx-body{margin-top:11px;display:flex;flex-direction:column;gap:9px}
+.wp .ctx-field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink2)}
+.wp .ctx-field input{border:1px solid var(--line);border-radius:8px;padding:8px 11px;font:inherit;font-size:13.5px;background:var(--soft);color:var(--ink)}
+.wp .ctx-warn{font-size:12.5px;color:#b43a3a;background:#fbe9e7;border:1px solid #e6b4ae;border-radius:8px;padding:8px 11px;margin:0}
+.wp .ctx-ok{font-size:12px;color:var(--teal);background:var(--teal-soft);border:1px solid var(--teal-line);border-radius:8px;padding:7px 11px;margin:0}
+
+
