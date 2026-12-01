@@ -28,7 +28,8 @@ registerHooks({
 const { workplaceContent } = await import('../lib/workplace/content/index.ts');
 const { parseScenario } = await import('../lib/workplace/scenario.ts');
 const fixtures = [];
-for (const id of ['standup-backend', 'standup-frontend', 'async-message-backend']) {
+// Deliberately put async-message FIRST to verify tier sorting puts standup ahead of it.
+for (const id of ['async-message-backend', 'standup-backend', 'standup-frontend']) {
   fixtures.push(await parseScenario(workplaceContent.find(s => s.id === id)));
 }
 
@@ -49,20 +50,21 @@ const { createRoot } = await import('react-dom/client');
 const { default: Workplace } = await import('../.sites-runtime/tests/workplace-page.mjs');
 
 const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-let root, calls, attemptBodies, feedbackReady;
+let root, calls, attemptBodies, feedbackReady, customFeedbackResponse, customStatePayload;
 const realFetch = globalThis.fetch;
 const mockFetch = async (url, init = {}) => {
   calls.push([String(url), init]);
-  if (String(url) === '/api/state') return response(200, { account: 'owner-test', revision: 3 });
+  if (String(url) === '/api/state') return response(200, customStatePayload ?? { account: 'owner-test', revision: 3 });
   if (String(url) === '/api/workplace/catalog') return response(200, { scenarios: fixtures });
   if (String(url) === '/api/workplace/attempt') {
     attemptBodies.push(JSON.parse(init.body));
-    return response(200, { attemptId: 'v2:ui-test', revision: 4 });
+    return response(200, { attemptId: 'v2:ui-test-' + attemptBodies.length, revision: 3 + attemptBodies.length });
   }
   if (String(url).startsWith('/api/workplace/feedback')) {
+    if (customFeedbackResponse) return response(200, customFeedbackResponse);
     return feedbackReady
-      ? response(200, { state: 'done', feedback: [{ id: 'f1', feedback: '选 B 正确：提前暴露风险换取决策余量。', evidence: 'B', createdAt: '2026-11-30T00:00:00Z' }] })
-      : response(200, { state: 'queued', feedback: [] });
+      ? response(200, { state: 'done', stage: 'explain', kind: 'text', feedback: [{ id: 'f1', feedback: '选 B 正确：提前暴露风险换取决策余量。', evidence: 'B', createdAt: '2026-11-30T00:00:00Z' }] })
+      : response(200, { state: 'running', stage: 'acoustic', kind: 'speaking', feedback: [] });
   }
   throw new Error('unexpected fetch ' + url);
 };
@@ -78,7 +80,16 @@ async function mount() {
 }
 async function unmount() { if (root) { await act(async () => root.unmount()); root = null; } }
 
-beforeEach(() => { calls = []; attemptBodies = []; feedbackReady = true; globalThis.fetch = mockFetch; });
+beforeEach(() => {
+  calls = [];
+  attemptBodies = [];
+  feedbackReady = true;
+  customFeedbackResponse = null;
+  customStatePayload = null;
+  localStorage.clear();
+  window.history.replaceState(null, '', '/');
+  globalThis.fetch = mockFetch;
+});
 afterEach(async () => { await unmount(); globalThis.fetch = realFetch; });
 
 test('map presents the 学→练→用 ladder, not parallel mode buttons', async () => {
@@ -170,4 +181,119 @@ test('clarify-mcq is reachable as a 学 self-check and submits the picked index'
   assert.equal(attemptBodies[0].recordingId, undefined, 'no recording for mcq');
   assert.ok(text().includes('选 B 正确'), 'feedback shown');
   assert.ok(button(/再测一次/), 'mcq retry button');
+});
+
+test('Phase A1: daily tier sorts standup before async-message and hides internal version/rubricRef', async () => {
+  await mount();
+  const titles = [...document.querySelectorAll('.scard .t')].map(el => el.textContent);
+  assert.equal(titles[0], '每日站会', 'standup sorted first even when catalog returns async-message first');
+  assert.equal(titles[titles.length - 1], '异步消息', 'async-message sorted after standup');
+  assert.ok(!document.querySelector('.scard .pill'), 'no raw version pill on map cards');
+  await click([...document.querySelectorAll('.scard')][0]);
+  assert.ok(!text().includes('workplace-standup-v1'), 'internal rubricRef hidden on scenario page');
+});
+
+test('Phase A1: role selection persists across remount via localStorage', async () => {
+  await mount();
+  await click(button('后端'));
+  await unmount();
+  window.history.replaceState(null, '', '/');
+  await mount();
+  assert.equal(button('后端').getAttribute('aria-selected'), 'true', 'role restored from localStorage');
+  assert.ok(!text().includes('前端工程师'), 'non-selected role still filtered out');
+});
+
+test('Phase A5: practice view includes collapsible cheat sheet and live writing word count', async () => {
+  await mount();
+  const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('异步消息'));
+  await click(card);
+  await click(button(/异步写作/));
+  assert.ok(text().includes('展开本场小抄'), 'cheat sheet drawer present');
+  assert.ok(text().includes('目标短语'), 'phrases accessible inside practice');
+  assert.ok(text().includes('当前 0 词'), 'live word count shown');
+});
+
+test('Phase A4: structured feedback renders three-state criteria, self-listen contrast, and collapsible honesty drawer', async () => {
+  customFeedbackResponse = {
+    state: 'done',
+    stage: 'explain',
+    kind: 'speaking',
+    recordingId: '82e1c56f-bbfd-43e0-8788-063055175766',
+    feedback: [{
+      id: 'f-struct',
+      evidence: '录音 82e1c56f-bbfd-43e0-8788-063055175766；已校准韵律证据：总时长 7.92 秒',
+      createdAt: '2026-12-01T00:00:00Z',
+      feedback: [
+        '一、评估',
+        '任务成功对照',
+        '进展与计划简洁对照',
+        '观察到。交代了冻结时间。',
+        '风险提前暴露并量化影响',
+        '部分观察。未量化耗时。',
+        '带上需要的决定与责任人',
+        '观察到。明确了责任人。',
+        '不展开实现细节',
+        '本次未观察。展开了实现细节。',
+        '总体判断：任务完成度高；未发现可核实的音素错误。',
+        '二、精确引文',
+        '"The payment schema freezes end of day today."',
+        '三、建议改写',
+        'Diplomatic: "Just a heads-up: the payment schema freezes today."',
+        '四、修改原因',
+        '1. 节奏紧凑。',
+        '五、下一步',
+        '练习在 today 后短停顿。',
+        '六、建议自听对比（非错误断言）：',
+        '1. 在 1.71 秒处的 end，可对比标准读音自听判断。',
+        '七、你的发音画像（建议性质）：',
+        '音素断言门当前关闭。',
+        '【T1 可靠性披露】本次停顿检测阈值倍数 1.60（来源：default_insufficient_labels）。',
+      ].join('\n'),
+    }],
+  };
+  await mount();
+  const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('每日站会') && c.textContent.includes('后端'));
+  await click(card);
+  await click(button(/理解自测/));
+  await click([...document.querySelectorAll('[role="radio"]')][1]);
+  await click(button(/提交选择并获取讲解/));
+  assert.ok(text().includes('✓ 观察到'), 'observed badge rendered');
+  assert.ok(text().includes('◐ 部分观察'), 'partial badge rendered');
+  assert.ok(text().includes('○ 本次未观察'), 'unobserved badge rendered');
+  assert.ok(text().includes('回听 我的 end'), 'learner clip player mounted for self-listen');
+  assert.ok(document.querySelector('audio[src*="/api/workplace/recording?id=82e1c56f-bbfd-43e0-8788-063055175766"]'), 'workplace recording playback wired');
+  assert.ok(document.querySelector('details.honesty-drawer'), 'honesty disclosure tucked into collapsible drawer');
+  assert.ok(text().includes('T1 可靠性披露'), 'honesty disclosure text preserved verbatim');
+});
+
+test('Phase A4: waiting state shows human-readable stage progress instead of raw polling jargon', async () => {
+  feedbackReady = false;
+  await mount();
+  const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('每日站会') && c.textContent.includes('后端'));
+  await click(card);
+  await click(button(/理解自测/));
+  await click([...document.querySelectorAll('[role="radio"]')][1]);
+  await click(button(/提交选择并获取讲解/));
+  assert.ok(text().includes('教练分析中：分析声学与节奏'), 'stage progress displayed');
+  assert.ok(!text().includes('每 2.5 秒轮询一次'), 'raw polling jargon removed');
+});
+
+test('Phase A1 & A3: resume banner appears from server lastAttempt and meeting defaults to non-blocking continuous flow', async () => {
+  customStatePayload = {
+    account: 'owner-test',
+    revision: 5,
+    state: {
+      workplace: {
+        lastAttempt: { scenarioId: 'standup-backend', taskIndex: 0, attemptId: 'v2:prev-1', at: '2026-12-01T00:00:00Z' },
+      },
+    },
+  };
+  await mount();
+  assert.ok(text().includes('继续上次排练'), 'resume banner rendered from server state');
+  assert.ok(text().includes('已练过'), 'practiced badge shown on scenario card');
+  await click(button(/继续排练/));
+  await click(button(/会议模拟/));
+  assert.ok(text().includes('逐轮等反馈模式（默认连贯不中断）'), 'pace toggle defaults to non-blocking continuous mode');
+  assert.ok(text().includes('提交本回合并继续会议'), 'non-blocking submit CTA rendered');
+  assert.ok(text().includes('展开本场小抄'), 'cheat sheet available during meeting');
 });

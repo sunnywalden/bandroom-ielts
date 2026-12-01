@@ -18,7 +18,10 @@ export async function GET(request: Request) {
   const attemptId = new URL(request.url).searchParams.get("attemptId");
   if (!attemptId) return json({ error: "attempt_id_required" }, 400);
   const db = getTenantDb(auth.user.userId);
-  const task = await db.select({ state: reviewTasks.state, stage: reviewTasks.stage, contextKind: reviewTasks.contextKind })
+  const task = await db.select({
+    state: reviewTasks.state, stage: reviewTasks.stage, kind: reviewTasks.kind,
+    contextKind: reviewTasks.contextKind, recordingId: reviewTasks.recordingId, lastError: reviewTasks.lastError,
+  })
     .from(reviewTasks)
     .where(and(eq(reviewTasks.userId, auth.user.userId), eq(reviewTasks.attemptId, attemptId))).get();
   const feedback = await db.select({
@@ -26,5 +29,13 @@ export async function GET(request: Request) {
     analysisJson: teacherFeedback.analysisJson, createdAt: teacherFeedback.createdAt,
   }).from(teacherFeedback)
     .where(and(eq(teacherFeedback.userId, auth.user.userId), eq(teacherFeedback.attempt, attemptId))).all();
-  return json({ state: task?.state ?? "unknown", contextKind: task?.contextKind ?? "ielts", feedback });
+  return json({
+    state: task?.state ?? "unknown",
+    stage: task?.stage ?? null,
+    kind: task?.kind ?? null,
+    recordingId: task?.recordingId ?? null,
+    lastError: task?.lastError ?? null,
+    contextKind: task?.contextKind ?? "ielts",
+    feedback,
+  });
 }
