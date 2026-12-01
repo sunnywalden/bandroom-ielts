@@ -21,16 +21,18 @@
 .wp .lv-working{background:var(--bronze-soft);color:var(--bronze)}
 .wp .lv-advanced{background:var(--soft);color:var(--ink2);border:1px solid var(--line)}
 .wp .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:13px}
-.wp .scard{border:1px solid var(--line);background:var(--card);border-radius:13px;padding:16px;text-align:left;display:flex;flex-direction:column;gap:8px;cursor:pointer;font:inherit;color:inherit}
+.wp .scard{border:1px solid var(--line);background:var(--card);border-radius:13px;padding:16px;text-align:left;display:flex;flex-direction:column;gap:8px;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s ease}
 .wp .scard:hover{border-color:var(--teal-line)}
+.wp .scard-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .wp .scard .t{font-weight:650;font-size:14.5px}
 .wp .scard .d{font-size:12.5px;color:var(--ink3)}
+.wp .done-pill{font-size:10.5px;font-weight:650;background:var(--teal-soft);color:var(--teal);border:1px solid var(--teal-line);padding:1px 7px;border-radius:99px;white-space:nowrap}
 .wp .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:0 0 16px}
 .wp .label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);font-weight:650;margin:0 0 8px}
 .wp .situation{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media(max-width:680px){.wp .situation{grid-template-columns:1fr}}
 .wp .en{font-size:13.5px;color:var(--ink2);background:var(--soft);border-radius:10px;padding:13px;border:1px solid var(--line);font-style:italic}
-.wp .phrase{display:flex;gap:12px;font-size:13.5px;padding:7px 12px;background:var(--soft);border-radius:9px;margin-bottom:7px}
+.wp .phrase{display:flex;gap:12px;font-size:13.5px;padding:7px 12px;background:var(--soft);border-radius:9px;margin-bottom:7px;flex-wrap:wrap}
 .wp .phrase b{color:var(--teal)}
 .wp .phrase span{color:var(--ink3);font-size:12.5px}
 .wp .rung{display:flex;gap:12px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;align-items:flex-start}
@@ -39,9 +41,10 @@
 .wp .rung .txt{font-size:13px}
 .wp .criteria{list-style:none;padding:0;margin:0}
 .wp .criteria li{display:flex;gap:9px;font-size:13.5px;margin:6px 0}
-.wp .criteria .box{color:var(--teal)}
+.wp .criteria .box{color:var(--ink3);font-weight:700}
 .wp .btn{border:1px solid var(--teal);background:var(--teal);color:#fff;padding:10px 20px;border-radius:10px;font-weight:600;font-size:14px;cursor:pointer;font-family:inherit}
 .wp .btn.ghost{background:var(--card);color:var(--teal)}
+.wp .btn.sm{padding:6px 13px;font-size:12.5px;border-radius:8px}
 .wp .btn:disabled{opacity:.5;cursor:not-allowed}
 .wp .btnrow{display:flex;gap:11px;margin-top:14px;flex-wrap:wrap}
 .wp textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:11px;padding:14px;font:14px/1.7 ui-monospace,Menlo,monospace;background:var(--soft);color:var(--ink);resize:vertical;box-sizing:border-box}
@@ -53,9 +56,21 @@
 .wp .pill{display:inline-block;font-size:12px;background:var(--soft);border:1px solid var(--line);padding:4px 12px;border-radius:99px;color:var(--ink2)}
 .wp .state{font-size:13px;color:var(--ink2);margin:10px 0}
 .wp .toplink{font-size:13px;color:var(--teal);text-decoration:none}
-/* Conversation simulation transcript (scripted multi-role rehearsal). */
+
+/* Phase A1: Resume bar & role onboarding hint */
+.wp .resume-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--card);border:1px solid var(--teal-line);border-radius:12px;padding:12px 16px;margin:0 0 14px}
+.wp .resume-tag{font-size:11px;font-weight:700;background:var(--teal-soft);color:var(--teal);padding:2px 9px;border-radius:99px;margin-right:8px}
+.wp .resume-meta{font-size:12.5px;color:var(--ink3)}
+.wp .resume-actions{display:flex;gap:8px;flex-wrap:wrap}
+.wp .onboard{font-size:12.5px;color:var(--ink2);margin:0 0 10px}
+
+/* Conversation & meeting simulation */
+.wp .meet-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.wp .meet-bar .label{margin:0}
+.wp .pace-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);cursor:pointer}
 .wp .conv{display:flex;flex-direction:column;gap:10px;margin:12px 0}
 .wp .conv-bubble{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--soft);display:flex;flex-direction:column;gap:5px}
+.wp .conv-bubble.close{border-color:var(--teal-line);background:var(--teal-soft)}
 .wp .conv-role{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:7px}
 .wp .sim-badge{font-size:11px;background:var(--card);border:1px solid var(--teal-line);color:var(--teal);padding:1px 8px;border-radius:99px}
 .wp .conv-en{font-size:14px;color:var(--ink);font-style:italic}
@@ -66,10 +81,14 @@
 .wp .tts-btn{margin-left:auto;background:var(--card);border:1px solid var(--teal-line);color:var(--teal);border-radius:99px;width:26px;height:26px;cursor:pointer;font-size:12px;line-height:1}
 .wp .tts-btn:disabled{opacity:.5;cursor:wait}
 .wp .tts-btn[aria-pressed="true"]{background:var(--teal-soft)}
+.wp .meet-done{margin-top:14px;padding:16px 18px;border:1px solid var(--teal-line);border-radius:12px;background:var(--teal-soft)}
+.wp .meet-done-copy{margin:0;font-size:13.5px;color:var(--ink)}
+.wp .step-inline{margin-top:14px}
+
+/* Spoken learning ladder */
 .wp .modes{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .wp .mode-badge{font-size:11px;background:var(--soft);border:1px solid var(--line);color:var(--ink2);padding:2px 8px;border-radius:99px}
 .wp .mode-badge.meet{background:var(--teal-soft);border-color:var(--teal-line);color:var(--teal)}
-/* Spoken learning ladder (design review P0-B): 学 → 练 → 用, not parallel modes. */
 .wp .ladder{display:flex;align-items:center;flex-wrap:wrap;gap:7px;background:var(--teal-soft);border:1px solid var(--teal-line);border-radius:11px;padding:10px 14px;margin:0 0 16px;font-size:12.5px}
 .wp .lad-step{font-weight:650;color:var(--teal)}
 .wp .lad-arrow{color:var(--ink3)}
@@ -85,9 +104,58 @@
 .wp .mode-badge.stage-learn{background:var(--soft)}
 .wp .mode-badge.stage-rehearse{background:var(--bronze-soft);border-color:var(--bronze-soft);color:var(--bronze)}
 .wp .mode-badge.stage-use{background:var(--teal-soft);border-color:var(--teal-line);color:var(--teal)}
-/* Comprehension self-check (clarify-mcq) in the 学 stage. */
+
+/* Comprehension self-check (clarify-mcq) */
 .wp .mcq{display:flex;flex-direction:column;gap:9px;margin:12px 0}
 .wp .mcq-opt{display:flex;gap:11px;align-items:flex-start;text-align:left;border:1px solid var(--line);background:var(--soft);border-radius:11px;padding:12px 14px;font:inherit;font-size:13.5px;color:var(--ink);cursor:pointer}
 .wp .mcq-opt:hover{border-color:var(--teal-line)}
 .wp .mcq-opt.on{border-color:var(--teal);background:var(--teal-soft)}
 .wp .mcq-letter{flex:none;font-weight:700;color:var(--teal);border:1px solid var(--teal-line);border-radius:99px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+
+/* Phase A5: Practice collapsible cheat sheet & writing word counter */
+.wp .cheatsheet{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 16px;margin:0 0 14px}
+.wp .cheatsheet summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--teal)}
+.wp .cheatsheet-body{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+.wp .write-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.wp .write-head .label{margin:0}
+.wp .wc{font-size:12px;color:var(--ink3);background:var(--soft);border:1px solid var(--line);padding:2px 10px;border-radius:99px}
+.wp .wc.ok{background:var(--teal-soft);border-color:var(--teal-line);color:var(--teal);font-weight:600}
+
+/* Phase A4: Evidence-First Structured Feedback Card + Self-Listen A/B */
+.wp .wait-panel{border-color:var(--teal-line);background:var(--teal-soft)}
+.wp .wait-main{font-size:14.5px;font-weight:600;color:var(--teal);margin:0 0 4px}
+.wp .wait-sub{font-size:12.5px;color:var(--ink2);margin:0}
+.wp .fb-card{display:flex;flex-direction:column;gap:16px}
+.wp .fb-section{display:flex;flex-direction:column;gap:6px}
+.wp .crit-grid{display:grid;grid-template-columns:1fr;gap:9px}
+.wp .crit-card{border:1px solid var(--line);border-radius:11px;padding:12px 14px;background:var(--soft)}
+.wp .crit-card.crit-obs{border-color:var(--teal-line);background:var(--teal-soft)}
+.wp .crit-card.crit-part{border-color:#e2c6a6;background:var(--bronze-soft)}
+.wp .crit-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:13.5px}
+.wp .crit-badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.wp .crit-badge.crit-obs{background:var(--teal);color:#fff}
+.wp .crit-badge.crit-part{background:var(--bronze);color:#fff}
+.wp .crit-badge.crit-miss{background:var(--card);border:1px solid var(--line);color:var(--ink2)}
+.wp .crit-badge.crit-unk{background:var(--card);border:1px solid var(--line);color:var(--ink3)}
+.wp .crit-detail{margin:6px 0 0;font-size:13px;color:var(--ink2)}
+.wp .fb-overall{margin:8px 0 0;font-size:13.5px;color:var(--ink);padding:10px 13px;background:var(--soft);border-radius:9px;border:1px solid var(--line)}
+.wp .fb-quote{margin:0;padding:12px 15px;border-left:3px solid var(--teal);background:var(--soft);border-radius:0 10px 10px 0;font-size:14px;font-style:italic;color:var(--ink)}
+.wp .fb-prose{white-space:pre-wrap;font-size:13.5px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+.wp .fb-next{border:1px solid var(--teal-line);background:var(--teal-soft);border-radius:12px;padding:14px 16px}
+.wp .fb-next-body{margin:0;font-size:14px;font-weight:500;color:var(--ink)}
+.wp .sl-box{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--soft)}
+.wp .sl-list{display:flex;flex-direction:column;gap:10px}
+.wp .sl-row{display:flex;flex-direction:column;gap:7px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.wp .sl-meta{display:flex;align-items:baseline;gap:8px}
+.wp .sl-time{font-size:12px;color:var(--ink3)}
+.wp .sl-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wp .sl-controls .clip-player{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wp .sl-controls .clip-player button,.wp .sl-btn{border:1px solid var(--teal-line);background:var(--teal-soft);color:var(--teal);padding:5px 12px;border-radius:99px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+.wp .sl-ref{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wp .sl-src{font-size:12px;color:var(--ink3);display:inline-flex;gap:6px;align-items:center}
+.wp .sl-src a{color:var(--teal)}
+.wp .sl-hint,.wp .af-hint{font-size:12px;color:var(--ink3)}
+.wp .honesty-drawer{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--soft);font-size:12.5px;color:var(--ink2)}
+.wp .honesty-drawer summary{cursor:pointer;font-weight:600;color:var(--ink2)}
+.wp .honesty-body{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.wp .honesty-block{white-space:pre-wrap;font-size:12px;color:var(--ink3);line-height:1.6}

@@ -23,63 +23,63 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good, thanks everyone. So I'm logging two things: the schema freeze and mock commitment from backend, and we'll keep an eye on the migration lock risk. If anything shifts, flag it in the channel rather than waiting for tomorrow. Same time tomorrow — let's get to it.", zh: "好，谢谢大家。我记两件事：后端的 schema 冻结和 mock 承诺，还有迁移锁表的风险我们持续盯着。有变化就在频道里说，别等到明天。明天同一时间——开工吧。" },
     ],
   }},
-  "standup-fullstack": { version: "v5", task: {
+  "standup-fullstack": { version: "v6", task: {
     kind: "meeting", title: "每日站会 · 全栈", setting: "冲刺站会，PM 主持。你是全栈，负责下单纵切。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
       { kind: "say", role: "pm", move: "open", en: "Morning all, quick standup. We're mid-sprint on the order flow, so yesterday, today, blockers — keep it short and we'll dig into anything that needs the whole group. QA, you want to start?", zh: "早，快速站会。下单流程正在冲刺中，还是昨天、今天、阻塞——简短点，需要全组讨论的我们再展开。QA 你先来？" },
       { kind: "say", role: "qa", move: "update", en: "I've written the payments test cases and executed eighteen of them so far, all green. Today I'll finish the rest and start regressing the sev-two fix. My blocker is staging — it failed two deploys last night and it's been flaky, which puts Thursday's test entry at risk if we can't stabilise it.", zh: "支付用例我已经写完了，目前执行了十八条，全绿。今天把剩下的跑完，再回归那个 sev-2 修复。我的阻塞是 staging——昨晚两次部署失败，一直不稳，要是稳定不下来，周四的测试准入就有风险。" },
       { kind: "act", expect: "update", brief: "Give your fullstack update: the happy-path slice is demo-able, error paths next, and the callback race risk.", timeLimitSec: 30, focus: ["可 demo 纵切", "下一步", "竞态风险"] },
-      { kind: "say", role: "backend", move: "question", to: "learner", en: "Thanks QA. Fullstack, over to you — how's the order slice coming along end to end?", zh: "谢了 QA。全栈轮到你了——下单纵切端到端进展怎么样？" },
+      { kind: "say", role: "backend", move: "question", to: "learner", en: "Hold on — you flagged a callback race on the order slice. Is that purely a frontend state issue, or are we talking about a cross-layer seam where backend needs to change something before we wire error paths?", zh: "等一下——你刚才提到下单纵切有回调竞态风险。这纯属前端状态问题，还是跨层接缝，需要我们后端先配合改点什么才能接着做异常路径？" },
       { kind: "act", expect: "answer", brief: "Explain it's a cross-layer seam, propose a spike, and say what you need from backend.", timeLimitSec: 45, focus: ["跨层接缝", "spike 提议", "需要后端配合"] },
       { kind: "say", role: "pm", move: "close", en: "Right, so the spike on the callback race is owned and I'll log the staging risk with DevOps. Let's not let that one slide until Thursday. Anything else? No? Alright, same time tomorrow.", zh: "好，回调竞态的 spike 有人认领了，staging 风险我会跟 DevOps 一起记下来，别拖到周四才管。还有别的吗？没有？好，明天同一时间。" },
     ],
   }},
-  "standup-qa": { version: "v5", task: {
+  "standup-qa": { version: "v6", task: {
     kind: "meeting", title: "每日站会 · 测试", setting: "冲刺站会，PM 主持。你是测试工程师。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "devops", label: "DevOps 工程师", voice: "Jennifer" }, { key: "backend", label: "后端工程师", voice: "Katerina" }],
     turns: [
       { kind: "say", role: "pm", move: "open", en: "Okay team, standup time. Yesterday, today, blockers — thirty seconds each, and let's surface anything that threatens the test entry date early. Backend, go ahead.", zh: "好，站会时间。昨天、今天、阻塞——每人三十秒，威胁测试准入日期的事早点抛出来。后端你先。" },
       { kind: "say", role: "backend", move: "update", en: "The orders endpoint is done and contract tests are green. Today I'm writing the migration script. One thing I want to flag early: it locks the table for about two minutes, so I'll need DBA review and we should agree on an off-peak window before release day rather than scrambling at the last minute.", zh: "orders 端点完成了，契约测试全绿。今天写迁移脚本。有件事想提前说：它会锁表大概两分钟，所以需要 DBA 评审，我们最好在发布日前就定好低峰窗口，别到最后手忙脚乱。" },
       { kind: "act", expect: "update", brief: "Give your QA update with numbers: cases written/executed, the staging blocker, and its impact on Thursday's entry.", timeLimitSec: 30, focus: ["覆盖数字", "staging 阻塞", "准入影响"] },
-      { kind: "say", role: "devops", move: "question", to: "learner", en: "Noted on the lock window. QA, your update — and be honest about where execution is versus where we need it to be.", zh: "锁表窗口记下了。QA 你的更新——执行进度到哪了、离目标还差多少，如实说。" },
+      { kind: "say", role: "devops", move: "question", to: "learner", en: "Got it — I saw those two failed deploys on staging last night. How hard does this hit Thursday's test entry, and by when do you need either a clean staging build or a fallback environment so you aren't losing the whole day?", zh: "明白——昨晚 staging 那两次部署失败我也看到了。这到底会多大程度影响周四测试准入？你最晚什么时候需要稳定 staging 或替代环境，才不至于白白耗掉一整天？" },
       { kind: "act", expect: "answer", brief: "State the impact and ask DevOps for a stable or fallback env by a deadline, with a re-check time.", timeLimitSec: 30, focus: ["影响", "环境请求带截止", "复核时间"] },
       { kind: "say", role: "pm", move: "close", en: "Alright, the environment ask is logged with a deadline and a re-check time, so we'll know by tomorrow noon whether entry is still on track. Thanks all — same time tomorrow.", zh: "好，环境请求带截止和复核时间记下了，明天中午前就能知道准入是否还来得及。谢谢大家——明天同一时间。" },
     ],
   }},
-  "standup-devops": { version: "v5", task: {
+  "standup-devops": { version: "v6", task: {
     kind: "meeting", title: "每日站会 · DevOps", setting: "冲刺站会，PM 主持。你是 DevOps 工程师。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }],
     turns: [
       { kind: "say", role: "pm", move: "open", en: "Standup, let's go. Yesterday, today, blockers. I especially want to hear anything that could move Thursday's release window. QA, start us off.", zh: "站会，开始。昨天、今天、阻塞。我特别想听任何可能影响周四发布窗口的事。QA 先来。" },
       { kind: "say", role: "qa", move: "update", en: "Execution is moving — most cases are done — but staging failed two deploys last night and it's still unstable. If it's not reliable by tomorrow, Thursday's test entry slips, so I need DevOps to either fix it or point me at a fallback environment today.", zh: "执行在推进——大部分用例跑完了——但 staging 昨晚两次部署失败，现在还不稳。明天之前要是还不可靠，周四测试准入就得延，所以我需要 DevOps 今天要么修好，要么给我个替代环境。" },
       { kind: "act", expect: "update", brief: "Give your DevOps update: staging deploy failures fixed with root cause, Thursday's prod window, and the secret-rotation approval dependency.", timeLimitSec: 30, focus: ["修复带根因", "发布窗口", "审批依赖"] },
-      { kind: "say", role: "backend", move: "question", to: "learner", en: "Thanks QA. DevOps, your turn — give us the platform picture and where that secret rotation is sitting.", zh: "谢了 QA。DevOps 轮到你——讲讲平台状况，还有那个 secret 轮换卡在哪。" },
+      { kind: "say", role: "backend", move: "question", to: "learner", en: "Good to hear staging is back up. About that secret-rotation approval you mentioned — what's our hard cutoff for security sign-off, and what happens to Thursday's release window if it doesn't come through in time?", zh: "听说 staging 恢复太好了。关于你刚提的 secret 轮换审批——安全签核的硬截止是几点？要是没按时批下来，周四的发布窗口会怎么受影响？" },
       { kind: "act", expect: "answer", brief: "State the approval deadline and the slip consequence, and who you'll notify.", timeLimitSec: 30, focus: ["审批截止", "顺延后果", "通知动作"] },
       { kind: "say", role: "pm", move: "close", en: "Good. So the approval dependency is logged with a deadline, and if it slips we move the window and tell the teams today rather than surprising them Thursday. Thanks everyone.", zh: "好。审批依赖带截止记下了，要是延了我们就顺延窗口、今天通知各团队，别周四给大家一个惊吓。谢谢各位。" },
     ],
   }},
-  "standup-project-manager": { version: "v5", task: {
+  "standup-project-manager": { version: "v6", task: {
     kind: "meeting", title: "每日站会 · 项目经理", setting: "冲刺站会，你主持并做项目侧更新。你是项目经理。",
     roles: [{ key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "product", label: "产品经理", voice: "Ryan" }],
     turns: [
       { kind: "say", role: "backend", move: "open", en: "Alright, standup time — PM, over to you to facilitate. We're on day eight, so let's keep it tight and flag anything that needs a decision today.", zh: "好，站会时间——PM 交给你主持。第八天了，抓紧点，需要今天拍板的事标出来。" },
       { kind: "say", role: "backend", move: "update", en: "From my side, the orders endpoint is done and the migration runs today, but I still need a decision on the off-peak window — I can't lock the schedule until DBA signs off on the two-minute table lock.", zh: "我这边，orders 端点完成了，迁移今天跑，但低峰窗口还需要一个决定——DBA 不批那两分钟锁表，我排期就定不下来。" },
-      { kind: "say", role: "qa", move: "update", en: "And QA — I know staging's been shaky. Where does that leave Thursday's test entry, realistically?", zh: "还有 QA——我知道 staging 一直不稳。说实话，周四测试准入现在到底什么情况？" },
+      { kind: "say", role: "qa", move: "update", en: "On the QA side, eighteen of twenty-four payment cases are green, but staging failed two deploys last night and is still flaky. If we can't get a stable build by tomorrow noon, Thursday's test entry is at risk of slipping.", zh: "QA 这边，二十四条支付用例里十八条全绿，但 staging 昨晚两次部署失败现在还不稳。如果明天中午前拿不到稳定环境，周四的测试准入就有顺延风险。" },
       { kind: "act", expect: "update", brief: "As PM, give the project-side update: milestone RAG, the two risks with owners, and the decision needed today.", timeLimitSec: 45, focus: ["RAG 状态", "风险带 owner", "今日决定"] },
-      { kind: "say", role: "product", move: "question", to: "learner", en: "PM — if test entry slips, does the release date slip? What are my options?", zh: "PM——如果测试准入延了，发布日期会延吗？我有什么选项？" },
+      { kind: "say", role: "product", move: "question", to: "learner", en: "PM — if test entry slips because of staging, does our release date automatically slip too? Walk me through what options I actually have before I update stakeholders.", zh: "PM——如果测试准入因为 staging 顺延，发布日期也会跟着自动延期吗？我同步干系人之前，能给我讲清楚实际有哪些选项吗？" },
       { kind: "act", expect: "answer", brief: "Give two options with costs and a recommendation, and ask for a decision by a deadline.", timeLimitSec: 45, focus: ["两选项带代价", "推荐", "决定截止"] },
-      { kind: "say", role: "backend", move: "close", en: "Thanks — I'll take the window decision to DBA today.", zh: "谢了——我今天把窗口决定带给 DBA。" },
+      { kind: "say", role: "backend", move: "close", en: "Thanks — I'll take the window decision to DBA today and keep the channel posted before end of day.", zh: "谢了——我今天就把窗口决定带给 DBA，下班前在频道里同步进展。" },
     ],
   }},
-  "standup-product-manager": { version: "v5", task: {
+  "standup-product-manager": { version: "v6", task: {
     kind: "meeting", title: "每日站会 · 产品经理", setting: "工程站会，你做产品侧更新。你是产品经理。",
     roles: [{ key: "pm", label: "项目经理", voice: "Ryan" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "frontend", label: "前端工程师", voice: "Katerina" }],
     turns: [
       { kind: "say", role: "pm", move: "open", en: "Standup. Engineering first, then product — I want the metric signals and any decision that's waiting on a stakeholder. Backend, go.", zh: "站会。先工程后产品——我要指标信号，还有任何卡在干系人那边的决定。后端先。" },
       { kind: "say", role: "backend", move: "update", en: "Migration is today, off-peak window still pending DBA review. Otherwise the endpoint work is on track and contract tests are green.", zh: "迁移今天跑，低峰窗口还等 DBA 评审。其余端点工作按计划，契约测试全绿。" },
       { kind: "act", expect: "update", brief: "Give your product update: one metric signal with a number, the scope decision needed, and the sign-off blocker.", timeLimitSec: 30, focus: ["指标带数字", "范围决定", "签核阻塞"] },
-      { kind: "say", role: "frontend", move: "question", to: "learner", en: "Thanks. Product, over to you — what are the numbers telling us, and what do you need signed off?", zh: "谢了。产品轮到你——数据说明什么？需要签核什么？" },
+      { kind: "say", role: "frontend", move: "question", to: "learner", en: "Thanks for the numbers. About that stakeholder sign-off blocker — if legal or exec sign-off slips past today, frontend planning stalls tomorrow morning. What's our fallback so the team isn't spinning its wheels?", zh: "谢谢数据更新。关于你说的干系人签核阻塞——如果今天下班前没批下来，明早前端排期就会空转。我们的备选方案是什么，才不至于让大家干等？" },
       { kind: "act", expect: "answer", brief: "State the consequence, propose a fallback, and ask for sign-off by EOD.", timeLimitSec: 30, focus: ["空转后果", "fallback", "EOD 签核"] },
       { kind: "say", role: "pm", move: "close", en: "Good. I'll log the sign-off ask with the EOD deadline and the fallback so planning doesn't stall. Thanks everyone — tomorrow.", zh: "好。签核请求带下班前截止和 fallback 记下来，排期就不会空转。谢谢各位——明天见。" },
     ],
@@ -219,15 +219,15 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. The cert approval is logged with a deadline that leaves lead time, and the rollback drill is scheduled. Predictable, not heroic. Thanks — next week.", zh: "好。证书审批带留有提前量的截止记下了，回滚演练也排了。要可预期，不要救火。谢谢——下周见。" },
     ],
   }},
-  "weekly-sync-project-manager": { version: "v5", task: {
+  "weekly-sync-project-manager": { version: "v6", task: {
     kind: "meeting", title: "周会 · 项目状态", setting: "项目周会，你做项目状态汇报。你是项目经理。",
     roles: [{ key: "product", label: "产品经理", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "qa", label: "测试工程师", voice: "Ryan" }],
     turns: [
-      { kind: "say", role: "backend", move: "open", en: "Weekly sync. Let's go around — results, next week, risks, asks. Backend, where are we on the migration?", zh: "周会。挨个来——结果、下周、风险、请求。后端，迁移到哪了？" },
-      { kind: "say", role: "backend", move: "update", en: "Migration's on track for next week, window still pending DBA. Otherwise endpoint work is green.", zh: "迁移下周按计划，窗口还等 DBA。其余端点工作绿。" },
-      { kind: "say", role: "qa", move: "update", en: "And QA — staging's been shaky. Realistically, where does that leave Thursday's test entry?", zh: "还有 QA——staging 一直不稳。说实话，周四测试准入现在什么情况？" },
+      { kind: "say", role: "product", move: "open", en: "Weekly sync — thanks everyone for joining. Let's run through results, next week's plan, risks, and decisions needed today. Backend and QA can share quick context first, then PM will walk us through the overall project status.", zh: "周会开始——谢谢大家参加。还是过一遍本周结果、下周计划、风险和今天需要拍板的事项。后端和 QA 先简短同步，然后 PM 讲整体项目状态。" },
+      { kind: "say", role: "backend", move: "update", en: "Migration is still on track for next week, though the off-peak window is waiting on DBA review. Endpoint work and contract tests are green.", zh: "迁移下周仍按计划，不过低峰窗口还在等 DBA 评审。端点工作和契约测试全绿。" },
+      { kind: "say", role: "qa", move: "update", en: "Staging has been shaky after two failed deploys, so test execution is behind by a day. Unless we stabilize or expand staging capacity soon, Thursday's test entry is going to be tight.", zh: "两次部署失败后 staging 一直不稳，测试执行已经落后一天。除非尽快稳住或扩容 staging，不然周四测试准入会很紧张。" },
       { kind: "act", expect: "update", brief: "Give the two-minute project status: milestone RAG, two risks with owners, one decision with options, one dependency.", timeLimitSec: 60, focus: ["RAG 状态", "风险带 owner", "决定带选项", "依赖"] },
-      { kind: "say", role: "product", move: "question", to: "learner", en: "Here's the decision I need today: staging is red. Do we approve the expansion, or accept a two-day slip on test entry? I've costed both — let's pick now rather than drift.", zh: "今天需要这个决定：staging 红灯。批扩容，还是接受测试准入顺延两天？两个代价我都算了——现在选，别拖。" },
+      { kind: "say", role: "product", move: "question", to: "learner", en: "If staging is red right now, I need to know the trade-off before I sign off on anything — what are our concrete options between expanding staging and letting test entry slip two days, and which one do you actually recommend?", zh: "既然 staging 现在是红灯，签核之前我得听清楚取舍——扩容 staging 和接受测试准入顺延两天，具体各自代价是什么？你作为 PM 实际推荐哪一个？" },
       { kind: "act", expect: "answer", brief: "Present both options with costs and recommend one, asking for a decision today.", timeLimitSec: 45, focus: ["两选项带代价", "推荐", "今日决定"] },
       { kind: "say", role: "backend", move: "close", en: "Good. Decision made and logged, risks have owners, and the dependency has a next check. That's a sync that actually moved us forward. Next week.", zh: "好。决定做了、记下了，风险有 owner，依赖有下次检查。这才是真正推动我们的周会。下周见。" },
     ],
@@ -305,15 +305,15 @@ export const meetingScripts: Record<string, { version: string; task: MeetingTask
       { kind: "say", role: "pm", move: "close", en: "Good. Config-diff gate plus a monthly timed drill, owned, and we'll review failure count and recovery time next retro. Measurable, not aspirational. Thanks.", zh: "好。配置 diff 门禁加每月计时演练，有 owner，下次总结会看失败数和恢复时间。可测，不是空想。谢谢。" },
     ],
   }},
-  "retro-project-manager": { version: "v5", task: {
+  "retro-project-manager": { version: "v6", task: {
     kind: "meeting", title: "总结会 · 主持闭环", setting: "迭代总结会，你主持。你是项目经理。",
     roles: [{ key: "qa", label: "测试工程师", voice: "Katerina" }, { key: "backend", label: "后端工程师", voice: "Jennifer" }, { key: "product", label: "产品经理", voice: "Ryan" }],
     turns: [
-      { kind: "say", role: "qa", move: "open", en: "Retro time. I'll facilitate — blameless, data first, and we leave with at most two owned actions. QA, what's the headline?", zh: "总结会时间。我来主持——对事不对人，数据优先，离开时最多两个带 owner 的行动。QA，头条是什么？" },
+      { kind: "say", role: "product", move: "open", en: "Retro time — thanks for setting this up, PM. We brought the sprint metrics so we can look at the facts together before you facilitate the action list. QA and Backend have the headline numbers ready.", zh: "总结会时间——谢谢 PM 组织。我们把迭代数据都带来了，先同步事实，再交给你主持收敛行动项。QA 和后端把核心数字都准备好了。" },
       { kind: "say", role: "qa", move: "update", en: "Three escaped defects this sprint, and they all trace back to late test entry. That's the common thread.", zh: "这迭代三个逃逸缺陷，都追溯到测试准入太晚。这是共同线索。" },
       { kind: "say", role: "backend", move: "update", en: "And two slipped releases from migration surprises. So entry timing and migration readiness are our two themes.", zh: "还有两次迁移意外导致的发布顺延。所以准入时机和迁移就绪度是我们的两个主题。" },
       { kind: "act", expect: "update", brief: "Facilitate: set the blameless rule, cluster the data, and drive the group to at most two owned actions with due dates.", timeLimitSec: 45, focus: ["blameless 规则", "聚类数据", "≤2 行动带 owner"] },
-      { kind: "say", role: "product", move: "question", to: "learner", en: "Good themes. Why cap at two actions when we have a long list of problems? Because a short owned list gets done and checked; a long wish list diffuses responsibility and changes nothing.", zh: "主题不错。问题清单很长，为什么只定两个行动？因为短的、有 owner 的清单会被做完、被检查；长的愿望清单稀释责任，什么都改不了。" },
+      { kind: "say", role: "product", move: "question", to: "learner", en: "Good themes, though we have at least six pain points on the retro board right now. Why cap ourselves at just two actions instead of tracking the whole list so nothing gets dropped?", zh: "主题归纳得不错，不过复盘白板上现在至少列了六个痛点。为什么只限两个行动项，而不是把整个清单都跟踪起来，免得漏掉问题？" },
       { kind: "act", expect: "answer", brief: "Explain a short owned list gets done and checked; a long wish list diffuses responsibility.", timeLimitSec: 30, focus: ["少而闭环", "长清单稀释责任"] },
       { kind: "say", role: "qa", move: "close", en: "Good. Two actions — earlier test entry and migration rehearsal — each with an owner and a due date we'll check next retro. That's a retro that closes the loop. Thanks all.", zh: "好。两个行动——提前测试准入、迁移演练——各带 owner 和到期日，下次总结会检查。这才是闭环的总结会。谢谢大家。" },
     ],

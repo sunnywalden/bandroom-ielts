@@ -40,6 +40,12 @@ const BUCKET = {
     media.set(key, file); return file;
   },
   async head(key) { return media.get(key) ?? null; },
+  async get(key, opts) {
+    const f = media.get(key);
+    if (!f) return null;
+    const slice = opts?.range ? f.bytes.subarray(opts.range.offset, opts.range.offset + opts.range.length) : f.bytes;
+    return { body: slice, size: f.size, httpMetadata: f.httpMetadata, customMetadata: f.customMetadata };
+  },
 };
 globalThis.testCloud = { DB: d1, BUCKET, BANDROOM_CONSENT_GATE: "off", BANDROOM_QUOTA_GATE: "off" };
 globalThis.user = { userId: "u1", displayName: "U", email: "u1@example.com", fullName: null };
@@ -64,7 +70,7 @@ globalThis.__wpDb = db;
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
 const { publishScenario } = await import("../lib/workplace/catalog.ts");
 const { grantEntitlement } = await import("../lib/entitlement.ts");
-const { POST } = await import("../app/api/workplace/recording/route.ts");
+const { POST, GET } = await import("../app/api/workplace/recording/route.ts");
 
 await grantEntitlement(db, "u1", "workplace", "admin");
 const scenario = await parseScenario({
@@ -153,5 +159,47 @@ test("consent gate fails closed when enabled without consent", async () => {
   try {
     const res = await upload();
     assert.equal(res.status, 403);
+  } finally { globalThis.testCloud.BANDROOM_CONSENT_GATE = "off"; }
+});
+
+test("GET plays back the owner's uploaded workplace recording with byte-range support", async () => {
+  const up = await upload();
+  assert.equal(up.status, 201);
+  const { id } = await up.json();
+  const full = await GET(new Request(`${url}/api/workplace/recording?id=${id}`));
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get("Content-Type"), "audio/webm");
+  assert.equal(full.headers.get("Cache-Control"), "private, no-store");
+  assert.equal((await full.arrayBuffer()).byteLength, 64);
+
+  const partial = await GET(new Request(`${url}/api/workplace/recording?id=${id}`, { headers: { Range: "bytes=0-15" } }));
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get("Content-Range"), "bytes 0-15/64");
+  assert.equal((await partial.arrayBuffer()).byteLength, 16);
+
+  const badRange = await GET(new Request(`${url}/api/workplace/recording?id=${id}`, { headers: { Range: "bytes=999-1000" } }));
+  assert.equal(badRange.status, 416);
+});
+
+test("GET enforces UUID validation, tenant isolation, entitlement, and consent", async () => {
+  const up = await upload();
+  const { id } = await up.json();
+  assert.equal((await GET(new Request(`${url}/api/workplace/recording?id=not-a-uuid`))).status, 400);
+  assert.equal((await GET(new Request(`${url}/api/workplace/recording?id=00000000-0000-4000-8000-000000000000`))).status, 404);
+
+  // Another entitled user cannot read u1's recording (tenant-scoped R2 prefix).
+  await grantEntitlement(db, "u3", "workplace", "admin");
+  globalThis.user = { userId: "u3", displayName: "U3", email: "u3@example.com", fullName: null };
+  assert.equal((await GET(new Request(`${url}/api/workplace/recording?id=${id}`))).status, 404);
+
+  // Unentitled user gets 403.
+  globalThis.user = { userId: "u2", displayName: "U2", email: "u2@example.com", fullName: null };
+  assert.equal((await GET(new Request(`${url}/api/workplace/recording?id=${id}`))).status, 403);
+
+  // Consent gate fails closed on GET as well.
+  globalThis.user = { userId: "u1", displayName: "U", email: "u1@example.com", fullName: null };
+  globalThis.testCloud.BANDROOM_CONSENT_GATE = "on";
+  try {
+    assert.equal((await GET(new Request(`${url}/api/workplace/recording?id=${id}`))).status, 403);
   } finally { globalThis.testCloud.BANDROOM_CONSENT_GATE = "off"; }
 });
