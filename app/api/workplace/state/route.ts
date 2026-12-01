@@ -98,18 +98,16 @@ export async function PUT(request: Request) {
   const mergedWorkplace = { ...priorWorkplace, ...input.workplace };
   const mergedState = { ...priorState, workplace: mergedWorkplace };
   const nextRevision = currentRev + 1;
-  const now = new Date().toISOString();
 
   if (!prior) {
     await db.insert(learnerStates).values({
       userId: user.userId,
       revision: nextRevision,
       state: mergedState,
-      updatedAt: now,
     });
   } else {
     const updated = await db.update(learnerStates)
-      .set({ revision: nextRevision, state: mergedState, updatedAt: now })
+      .set({ revision: nextRevision, state: mergedState })
       .where(and(eq(learnerStates.userId, user.userId), eq(learnerStates.revision, currentRev)))
       .returning({ revision: learnerStates.revision })
       .get();

@@ -45,6 +45,12 @@ const GENRE_META: Record<WritingGenre, { badge: string; title: string; placehold
     placeholderHint: '时间线事实 → 根因（系统而非个人）→ 带 owner 与日期的防护行动',
     chips: ['Timeline: ', 'Root cause: ', 'Action item (owner/due): '],
   },
+  'release-signoff': {
+    badge: 'Release Go/No-Go Sign-off',
+    title: '发布 Go/No-Go 签核工作台',
+    placeholderHint: '明确放行结论（Go / Conditional Go / No-Go）→ 验证范围 → 已知风险与缓解 → 回滚触发器',
+    chips: ['Decision: Conditional Go — ', 'Tested scope: ', 'Known risks & mitigation: ', 'Rollback trigger: '],
+  },
 };
 
 function countWords(text: string): number {

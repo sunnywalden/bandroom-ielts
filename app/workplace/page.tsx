@@ -14,21 +14,36 @@ import {
   READINESS_META,
   WORKPLACE_ROLE_ZH,
   WORKPLACE_SURFACE_ZH,
+  currentIsoWeekKey,
+  recommendWeeklyPack,
   summarizeWorkplaceProgress,
   type AsrFlagEntry,
   type PhrasebookEntry,
   type ReadinessEntry,
   type ReadinessLevel,
   type RecentAttempt,
+  type WeeklyAssignment,
   type WorkplaceNamespace,
 } from './workplace-types';
+import { validateCustomContext } from '@/lib/workplace/custom-context';
 import type { WorkplaceScenario, WorkplaceTask } from '@/lib/workplace/scenario';
 import './workplace.css';
 
 const TIERS: { label: string; cls: string; surfaces: string[] }[] = [
   { label: '每日高频', cls: 'daily', surfaces: ['standup', 'code-review', 'debug-help', 'async-message'] },
-  { label: '高频', cls: 'freq', surfaces: ['requirement-clarify', 'triage', 'kickoff', 'test-case-review', 'weekly-sync', 'design-critique'] },
-  { label: '次要 · 低频', cls: 'low', surfaces: ['demo', 'interview', 'postmortem', 'retro'] },
+  {
+    label: '高频',
+    cls: 'freq',
+    surfaces: [
+      'requirement-clarify', 'triage', 'kickoff', 'test-case-review', 'weekly-sync', 'design-critique',
+      'dependency-sync', 'facilitation', 'customer-discovery', 'metric-storytelling',
+    ],
+  },
+  {
+    label: '次要 · 低频',
+    cls: 'low',
+    surfaces: ['demo', 'escalation', 'stakeholder-pushback', 'release-gate', 'postmortem', 'retro', 'interview'],
+  },
 ];
 const SURFACE_ZH = WORKPLACE_SURFACE_ZH;
 const ROLE_ZH = WORKPLACE_ROLE_ZH;
@@ -65,7 +80,7 @@ type TurnReview = {
   evidence?: string;
   error?: string;
 };
-type View = 'map' | 'phrasebook' | 'progress' | 'scenario' | 'practice' | 'feedback';
+type View = 'map' | 'phrasebook' | 'progress' | 'scenario' | 'quickprep' | 'practice' | 'feedback';
 type SubtitleMode = 'blind' | 'en' | 'both';
 const PLAY_RATES = [0.85, 1, 1.15] as const;
 
@@ -190,6 +205,18 @@ export default function Workplace() {
   const [asrFlags, setAsrFlags] = useState<AsrFlagEntry[]>([]);
   const [copiedKey, setCopiedKey] = useState('');
   const [stateNotice, setStateNotice] = useState('');
+
+  // Phase C3: Weekly Rehearsal Pack (/api/workplace/assignments)
+  const [weekKey] = useState(() => currentIsoWeekKey());
+  const [weeklyAssignments, setWeeklyAssignments] = useState<WeeklyAssignment[]>([]);
+  const [weeklyBusy, setWeeklyBusy] = useState(false);
+  const [weeklyNotice, setWeeklyNotice] = useState('');
+
+  // Phase C4 (V3.0): Optional sanitized custom context for tomorrow's meeting
+  const [customTopic, setCustomTopic] = useState('');
+  const [customGoal, setCustomGoal] = useState('');
+  const [customRisk, setCustomRisk] = useState('');
+  const [lastSubmittedCustom, setLastSubmittedCustom] = useState(false);
 
   // Phase B2: keep prior feedback per (scenarioId:taskIndex) for before/after compare.
   const [priorByTask, setPriorByTask] = useState<Record<string, { feedback: string; quote: string }>>({});
@@ -331,6 +358,14 @@ export default function Workplace() {
       }
       const list = [...byId.values()];
       setScenarios(list);
+      try {
+        const wkRes = await requestJSON<{ assignments?: WeeklyAssignment[] }>(
+          `/api/workplace/assignments?weekKey=${encodeURIComponent(weekKey)}`,
+        );
+        if (wkRes.response.ok && Array.isArray(wkRes.data.assignments)) {
+          setWeeklyAssignments(wkRes.data.assignments);
+        }
+      } catch { /* assignments optional when offline/mocked */ }
       if (urlFilters.scenario) {
         const hit = list.find(s => s.id === urlFilters.scenario);
         if (hit) {
@@ -342,7 +377,7 @@ export default function Workplace() {
       }
     } else setError(cat.data?.error ?? 'catalog_load_failed');
     setLoaded(true);
-  }, []);
+  }, [weekKey]);
 
   useEffect(() => {
     load();
@@ -597,6 +632,98 @@ export default function Workplace() {
     }
   }, [selected, taskIndex]);
 
+  const hasCustomInput = Boolean(customTopic.trim() || customGoal.trim() || customRisk.trim());
+  const customCheck = useMemo(
+    () => (hasCustomInput
+      ? validateCustomContext({
+          topic: customTopic,
+          goal: customGoal,
+          ...(customRisk.trim() ? { riskOrAsk: customRisk } : {}),
+        })
+      : null),
+    [hasCustomInput, customTopic, customGoal, customRisk],
+  );
+  const clearCustomContext = useCallback(() => {
+    setCustomTopic('');
+    setCustomGoal('');
+    setCustomRisk('');
+  }, []);
+
+  const pinScenarioToWeek = useCallback(async (s: WorkplaceScenario) => {
+    if (weeklyBusy) return;
+    if (weeklyAssignments.some(a => a.scenarioId === s.id)) {
+      setWeeklyNotice(`「${SURFACE_ZH[s.surface] ?? s.surface}」已在本周排练包中。`);
+      return;
+    }
+    setWeeklyBusy(true);
+    setWeeklyNotice('');
+    try {
+      const res = await requestJSON<{ assigned?: WeeklyAssignment; error?: string }>('/api/workplace/assignments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Bandroom-Account': account },
+        body: JSON.stringify({ scenarioId: s.id, scenarioVersion: s.version, weekKey }),
+      });
+      if (res.response.ok) {
+        const entry: WeeklyAssignment = res.data.assigned ?? {
+          scenarioId: s.id,
+          scenarioVersion: s.version,
+          weekKey,
+          assignedAt: new Date().toISOString(),
+        };
+        setWeeklyAssignments(prev => (prev.some(a => a.scenarioId === s.id) ? prev : [...prev, entry]));
+        setWeeklyNotice(`已加入本周（${weekKey}）排练包：${SURFACE_ZH[s.surface] ?? s.surface}`);
+      } else {
+        setWeeklyNotice(`加入失败：${res.data?.error ?? 'assign_failed'}`);
+      }
+    } catch {
+      setWeeklyNotice('加入本周排练包失败，请稍后重试。');
+    } finally {
+      setWeeklyBusy(false);
+    }
+  }, [account, weekKey, weeklyAssignments, weeklyBusy]);
+
+  const generateWeeklyPack = useCallback(async () => {
+    if (weeklyBusy || !scenarios.length) return;
+    const practiced = new Set(recentAttempts.map(r => r.scenarioId));
+    const picks = recommendWeeklyPack(scenarios, role, practiced);
+    const toAdd = picks.filter(p => !weeklyAssignments.some(a => a.scenarioId === p.id));
+    if (!toAdd.length) {
+      setWeeklyNotice(`本周（${weekKey}）排练包已包含推荐的 3 场进阶练习。`);
+      return;
+    }
+    setWeeklyBusy(true);
+    setWeeklyNotice('');
+    const added: WeeklyAssignment[] = [];
+    for (const sc of toAdd) {
+      try {
+        const res = await requestJSON<{ assigned?: WeeklyAssignment }>('/api/workplace/assignments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Bandroom-Account': account },
+          body: JSON.stringify({ scenarioId: sc.id, scenarioVersion: sc.version, weekKey }),
+        });
+        if (res.response.ok) {
+          added.push(res.data.assigned ?? {
+            scenarioId: sc.id,
+            scenarioVersion: sc.version,
+            weekKey,
+            assignedAt: new Date().toISOString(),
+          });
+        }
+      } catch { /* continue remaining picks */ }
+    }
+    if (added.length) {
+      setWeeklyAssignments(prev => {
+        const seen = new Set(prev.map(x => x.scenarioId));
+        return [...prev, ...added.filter(x => !seen.has(x.scenarioId))];
+      });
+      const roleLbl = role !== 'all' ? (ROLE_ZH[role] ?? role) : '通用岗位';
+      setWeeklyNotice(`已为「${roleLbl}」生成本周 ${weekKey} 排练包（入门 → 进阶 → 高阶，共 ${added.length} 场）。`);
+    } else {
+      setWeeklyNotice('未能生成本周排练包，请稍后重试。');
+    }
+    setWeeklyBusy(false);
+  }, [account, role, scenarios, recentAttempts, weeklyAssignments, weekKey, weeklyBusy]);
+
   const submit = useCallback(async () => {
     if (!selected || pending) return;
     stopAudio();
@@ -604,6 +731,10 @@ export default function Workplace() {
     const isScripted = t?.kind === 'conversation' || t?.kind === 'meeting';
     const isSpoken = t?.kind === 'spoken-turn' || isScripted;
     if (isSpoken && !recordingId) return;
+    if (hasCustomInput && customCheck && !customCheck.ok) {
+      setError(customCheck.message);
+      return;
+    }
     if (isScripted && stepMode) setPending(true);
     setBusy(true); setError(''); setStateNotice('');
 
@@ -621,6 +752,7 @@ export default function Workplace() {
       at: nowIso,
     };
     const nextRecent = mergeRecent(recentAttempts, draftAttempt);
+    const validCustom = customCheck?.ok ? customCheck.value : undefined;
     const body = {
       revision: revision.current,
       workplace: {
@@ -634,14 +766,16 @@ export default function Workplace() {
       response: isSpoken ? '' : response,
       ...(isSpoken ? { recordingId } : {}),
       ...(isScripted ? { turnIndex: convCursor } : {}),
+      ...(validCustom ? { customContext: validCustom } : {}),
     };
-    const res = await requestJSON<{ attemptId: string; revision: number; error?: string }>('/api/workplace/attempt', {
+    const res = await requestJSON<{ attemptId: string; revision: number; error?: string; message?: string }>('/api/workplace/attempt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Bandroom-Account': account },
       body: JSON.stringify(body),
     });
     setBusy(false);
     if (res.response.ok) {
+      setLastSubmittedCustom(Boolean(validCustom));
       revision.current = res.data.revision;
       const recorded: RecentAttempt = { ...draftAttempt, attemptId: res.data.attemptId };
       const updatedRecent = mergeRecent(recentAttempts, recorded);
@@ -679,9 +813,30 @@ export default function Workplace() {
       }
     } else {
       setPending(false);
-      setError(res.data?.error ?? 'submit_failed');
+      setError(res.data?.message ?? res.data?.error ?? 'submit_failed');
     }
-  }, [selected, taskIndex, response, recordingId, convCursor, account, poll, pollTurnReview, pending, stepMode, resetVoice, advanceAfterTurn, recentAttempts, stopAudio, role, phrasebook, readinessList, priorByTask]);
+  }, [selected, taskIndex, response, recordingId, convCursor, account, poll, pollTurnReview, pending, stepMode, resetVoice, advanceAfterTurn, recentAttempts, stopAudio, role, phrasebook, readinessList, priorByTask, hasCustomInput, customCheck]);
+
+  const openQuickPrep = (s: WorkplaceScenario) => {
+    stopAudio();
+    clearTurnPolls();
+    if (pollRef.current) clearTimeout(pollRef.current);
+    setSelected(s);
+    const spIdx = s.tasks.findIndex(t => t.kind === 'spoken-turn');
+    setTaskIndex(spIdx >= 0 ? spIdx : 0);
+    setResponse('');
+    setFirstDraft('');
+    setFirstDraftFeedback('');
+    resetVoice();
+    setTurnReviews({});
+    setRevealedTurns({});
+    setMeetingFinished(false);
+    setStepWaitingNext(null);
+    setError('');
+    setStateNotice('');
+    setView('quickprep');
+    syncUrl(role, level, s.id);
+  };
 
   const startTask = (i: number) => {
     stopAudio();
@@ -817,6 +972,84 @@ export default function Workplace() {
     );
 
   const isTopHub = view === 'map' || view === 'phrasebook' || view === 'progress';
+  const pinnedWeeklyIds = new Set(weeklyAssignments.map(a => a.scenarioId));
+  const weeklyDoneCount = weeklyAssignments.filter(a => practicedSet.has(a.scenarioId)).length;
+
+  const buildQuickCheatText = (s: WorkplaceScenario) => {
+    const lines: string[] = [
+      `【明天上会小抄 · ${SURFACE_ZH[s.surface] ?? s.surface}（${ROLE_ZH[s.roleLens] ?? s.roleLens}）】`,
+    ];
+    if (customCheck?.ok) {
+      lines.push(`▸ 会议主题：${customCheck.value.topic}`);
+      lines.push(`▸ 达成目标：${customCheck.value.goal}`);
+      if (customCheck.value.riskOrAsk) lines.push(`▸ 风险 / 请求：${customCheck.value.riskOrAsk}`);
+    }
+    lines.push('▸ 核心上会 3 句：');
+    s.phraseBank.slice(0, 3).forEach(([en, zh], i) => lines.push(`  ${i + 1}. ${en}  (${zh})`));
+    if (s.registerLadders[0]?.diplomatic) {
+      lines.push(`▸ Diplomatic 推荐句：${s.registerLadders[0].diplomatic}`);
+    }
+    lines.push('▸ 自检成功标准：');
+    s.successCriteria.forEach(c => lines.push(`  - ${c}`));
+    return lines.join('\n');
+  };
+
+  const renderCustomContextDrawer = () => (
+    <details className="custom-ctx">
+      <summary>
+        <span>✏️ 贴入我明天会议的脱敏要点（可选定制排练）</span>
+        <span className="mode-badge">学习者自填脱敏背景 · 不改变官方任务标准</span>
+        {customCheck?.ok && <span className="done-pill">✓ 已启用定制背景</span>}
+      </summary>
+      <div className="custom-ctx-body">
+        <p className="sl-hint">🔒 隐私保护：仅填写脱敏后的议题、目标与约束，请勿输入邮箱、真名、内部链接、IP 或密钥；系统会在本地与服务端双重拦截。</p>
+        <label className="ctx-field">
+          <span>会议主题 / 讨论事项（脱敏）</span>
+          <input
+            type="text"
+            aria-label="自定义会议主题"
+            value={customTopic}
+            onChange={e => setCustomTopic(e.target.value)}
+            placeholder="例如：Checkout migration cutover with DBA and QA"
+            maxLength={180}
+          />
+        </label>
+        <label className="ctx-field">
+          <span>明天最想达成的目标</span>
+          <input
+            type="text"
+            aria-label="自定义会议目标"
+            value={customGoal}
+            onChange={e => setCustomGoal(e.target.value)}
+            placeholder="例如：Lock off-peak window and confirm rollback owner"
+            maxLength={180}
+          />
+        </label>
+        <label className="ctx-field">
+          <span>最大风险或需要对方的具体支持（选填）</span>
+          <input
+            type="text"
+            aria-label="自定义风险或请求"
+            value={customRisk}
+            onChange={e => setCustomRisk(e.target.value)}
+            placeholder="例如：2-min table lock; need DBA sign-off by Tue 4pm"
+            maxLength={180}
+          />
+        </label>
+        {customCheck && !customCheck.ok && (
+          <p className="ctx-warn" role="alert">⚠ {customCheck.message}</p>
+        )}
+        {customCheck?.ok && (
+          <p className="ctx-ok" role="status">✓ 脱敏校验通过：提交时将作为不可信背景上下文提供给教练理解业务名词，但仍严格按官方任务成功标准逐条评判。</p>
+        )}
+        {hasCustomInput && (
+          <div>
+            <button type="button" className="icon-btn" onClick={clearCustomContext}>清空自定义背景</button>
+          </div>
+        )}
+      </div>
+    </details>
+  );
 
   return (
     <div className="wp">
@@ -850,6 +1083,58 @@ export default function Workplace() {
               )}
               <button className="btn sm" onClick={() => openScenario(latestScenario)}>继续排练 →</button>
             </div>
+          </div>
+        )}
+
+        {scenarios.length > 0 && (
+          <div className="weekly-bar" role="region" aria-label="本周排练包">
+            <div className="weekly-head">
+              <div className="weekly-title">
+                <span className="resume-tag">📅 本周排练包 · {weekKey}</span>
+                {weeklyAssignments.length > 0 && (
+                  <span className="resume-meta">已完成 {weeklyDoneCount}/{weeklyAssignments.length} 场</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn ghost sm"
+                disabled={weeklyBusy}
+                onClick={() => void generateWeeklyPack()}
+              >
+                {weeklyBusy ? '生成中…' : '📅 一键生成本周 3 场排练（入门→进阶→高阶）'}
+              </button>
+            </div>
+            {weeklyNotice && <p className="sl-hint" role="status">{weeklyNotice}</p>}
+            {weeklyAssignments.length === 0 ? (
+              <p className="sl-hint">点击右侧按钮按你当前岗位自动挑选本周 3 场进阶排练，或在任意场景页点「+ 加入本周排练包」。</p>
+            ) : (
+              <div className="weekly-grid">
+                {weeklyAssignments.map(a => {
+                  const sc = scenarios.find(s => s.id === a.scenarioId);
+                  const done = practicedSet.has(a.scenarioId);
+                  return (
+                    <div className="wcard" key={`${a.weekKey}:${a.scenarioId}`}>
+                      <div className="wcard-top">
+                        <b>{sc ? (SURFACE_ZH[sc.surface] ?? sc.surface) : a.scenarioId}</b>
+                        {done ? <span className="done-pill">✓ 已练过</span> : <span className="mode-badge">待排练</span>}
+                      </div>
+                      {sc && (
+                        <span className="resume-meta">
+                          {ROLE_ZH[sc.roleLens] ?? sc.roleLens}
+                          {sc.level && <span className={`lv lv-${sc.level}`}>{LEVEL_ZH[sc.level] ?? sc.level}</span>}
+                        </span>
+                      )}
+                      {sc && (
+                        <div className="wcard-ops">
+                          <button type="button" className="btn sm" onClick={() => openScenario(sc)}>去排练</button>
+                          <button type="button" className="btn ghost sm" onClick={() => openQuickPrep(sc)}>⚡ 5 分钟磨枪</button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -1007,8 +1292,24 @@ export default function Workplace() {
       )}
 
       {view === 'scenario' && selected && <>
-        <h1>{SURFACE_ZH[selected.surface] ?? selected.surface}</h1>
-        <p className="sub">{ROLE_ZH[selected.roleLens]}{selected.level && <> · <span className={`lv lv-${selected.level}`}>{LEVEL_ZH[selected.level] ?? selected.level}</span></>} · {selected.tasks.length} 项练习任务</p>
+        <div className="sc-head">
+          <div>
+            <h1>{SURFACE_ZH[selected.surface] ?? selected.surface}</h1>
+            <p className="sub">{ROLE_ZH[selected.roleLens]}{selected.level && <> · <span className={`lv lv-${selected.level}`}>{LEVEL_ZH[selected.level] ?? selected.level}</span></>} · {selected.tasks.length} 项练习任务</p>
+          </div>
+          <div className="sc-quick-ops">
+            <button type="button" className="btn sm" onClick={() => openQuickPrep(selected)}>⚡ 5 分钟临阵磨枪</button>
+            <button
+              type="button"
+              className="btn ghost sm"
+              disabled={weeklyBusy || pinnedWeeklyIds.has(selected.id)}
+              onClick={() => void pinScenarioToWeek(selected)}
+            >
+              {pinnedWeeklyIds.has(selected.id) ? '✓ 已在本周排练包' : '+ 加入本周排练包'}
+            </button>
+          </div>
+        </div>
+        {weeklyNotice && <p className="sl-hint" role="status">{weeklyNotice}</p>}
         <div className="panel">
           <p className="label">情境简报</p>
           <div className="situation"><div>{selected.situation.zh}</div><div className="en">{selected.situation.en}</div></div>
@@ -1123,6 +1424,108 @@ export default function Workplace() {
         })}
       </>}
 
+      {view === 'quickprep' && selected && (() => {
+        const spTask = selected.tasks[taskIndex];
+        const spokenLimit = spTask?.kind === 'spoken-turn' ? spTask.timeLimitSec : 45;
+        const spokenBrief = spTask?.kind === 'spoken-turn' ? spTask.brief : selected.situation.en;
+        const cheatText = buildQuickCheatText(selected);
+        const cheatKey = `qp-cheat:${selected.id}`;
+        const customBlocked = Boolean(hasCustomInput && customCheck && !customCheck.ok);
+        return <>
+          <div className="sc-head">
+            <div>
+              <h1>⚡ 5 分钟临阵磨枪 · {SURFACE_ZH[selected.surface] ?? selected.surface}</h1>
+              <p className="sub">{ROLE_ZH[selected.roleLens]} · 上会前快速过 3 句、录 1 遍核心发言、带走可复制小抄</p>
+            </div>
+            <div className="sc-quick-ops">
+              <button type="button" className="btn ghost sm" onClick={() => setView('scenario')}>切换完整练习</button>
+              <button type="button" className="btn ghost sm" onClick={() => goTopView('map')}>返回场景地图</button>
+            </div>
+          </div>
+
+          <div className="panel" role="region" aria-label="步骤一：核心三句与委婉表达">
+            <p className="label">Step 1 · 1 分钟听顺核心 3 句 + Diplomatic 句式</p>
+            {selected.phraseBank.slice(0, 3).map(([en, zh], i) => {
+              const ttsK = `item:${selected.id}:${selected.version}:phrase:${i}:`;
+              const pk = phraseKey(selected.id, en);
+              const saved = savedPhraseIds.has(pk);
+              return (
+                <div className="phrase phrase-interactive" key={i}>
+                  <div className="phrase-txt"><b lang="en">{en}</b><span>{zh}</span></div>
+                  <div className="phrase-ops">
+                    <button type="button" className="tts-btn" aria-label={`朗读短语 ${en}`} aria-pressed={playingKey === ttsK}
+                      disabled={ttsLoadingKey === ttsK} onClick={() => void playItemTts('phrase', i)}>
+                      {ttsLoadingKey === ttsK ? '…' : playingKey === ttsK ? '⏸' : '▶'}
+                    </button>
+                    <button type="button" className={`icon-btn${saved ? ' saved' : ''}`} aria-pressed={saved}
+                      onClick={() => togglePhraseSave(en, zh)}>
+                      {saved ? '★ 已藏' : '☆ 收藏'}
+                    </button>
+                    <button type="button" className="icon-btn" onClick={() => void copyText(pk, en)}>
+                      {copiedKey === pk ? '已复制' : '📋'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {selected.registerLadders[0]?.diplomatic && (() => {
+              const dip = selected.registerLadders[0].diplomatic;
+              const ttsK = `item:${selected.id}:${selected.version}:register:0:diplomatic`;
+              const pk = phraseKey(selected.id, dip, 'diplomatic');
+              return (
+                <div className="rung rung-interactive">
+                  <span className="step p">diplomatic</span>
+                  <span className="txt" lang="en">{dip}</span>
+                  <div className="phrase-ops">
+                    <button type="button" className="tts-btn" aria-label="朗读 diplomatic 语气" aria-pressed={playingKey === ttsK}
+                      disabled={ttsLoadingKey === ttsK} onClick={() => void playItemTts('register', 0, 'diplomatic')}>
+                      {ttsLoadingKey === ttsK ? '…' : playingKey === ttsK ? '⏸' : '▶'}
+                    </button>
+                    <button type="button" className="icon-btn" onClick={() => void copyText(pk, dip)}>
+                      {copiedKey === pk ? '✓' : '📋'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          {renderCustomContextDrawer()}
+
+          {spTask?.kind === 'spoken-turn' && (
+            <div className="panel" role="region" aria-label="步骤二：2 分钟热身开口">
+              <p className="label">Step 2 · 2 分钟热身开口（直连 grounded 语音评审 · 限时 {spokenLimit} 秒）</p>
+              <div className="template"><b>任务：</b>{spokenBrief}</div>
+              <SessionRecorder limit={spokenLimit} clip={take} disabled={busy || uploading || pending}
+                heading="录一遍上会核心发言" stopRequestRef={stopRequestRef}
+                onClip={blob => { setTake(blob); uploadTake(blob); }}
+                onActive={setMicMode}
+                onDiscard={() => { setTake(null); setRecordingId(''); setUploadError(''); }} />
+              {uploading && <p className="note">录音上传中…</p>}
+              {uploadError && <p className="note">上传失败：{uploadError}
+                <button className="btn ghost" onClick={() => take && uploadTake(take)}>重试上传</button></p>}
+              {recordingId && !uploading && <p className="note">录音已就绪 ✓</p>}
+              {error && <p className="note">错误：{error}</p>}
+              <div className="btnrow">
+                <button className="btn"
+                  disabled={busy || pending || uploading || micMode === 'recording' || !recordingId || customBlocked}
+                  onClick={submit}>{busy ? '提交中…' : '提交热身录音并获取反馈 →'}</button>
+              </div>
+            </div>
+          )}
+
+          <div className="panel" role="region" aria-label="步骤三：明天上会小抄卡">
+            <div className="weekly-head">
+              <p className="label" style={{ margin: 0 }}>Step 3 · 明天上会小抄卡（一键复制贴到会议笔记）</p>
+              <button type="button" className="btn sm" onClick={() => void copyText(cheatKey, cheatText)}>
+                {copiedKey === cheatKey ? '已复制小抄 ✓' : '📋 复制上会小抄'}
+              </button>
+            </div>
+            <pre className="qp-card" aria-label="上会小抄内容">{cheatText}</pre>
+          </div>
+        </>;
+      })()}
+
       {view === 'practice' && selected && task && <>
         <h1>练习 · {SURFACE_ZH[selected.surface]}</h1>
         <p className="sub">{task.kind === 'spoken-turn'
@@ -1134,33 +1537,36 @@ export default function Workplace() {
               : '③ 用 · 职场异步写作工作台 · 支持首稿→二稿词级对照修订'}</p>
 
         {task.kind !== 'clarify-mcq' && (
-          <details className="cheatsheet">
-            <summary>📋 展开本场小抄（目标短语 · 语气三档 · 成功标准）</summary>
-            <div className="cheatsheet-body">
-              <div className="cs-col">
-                <p className="label">目标短语</p>
-                {selected.phraseBank.map(([en, zh], i) => (
-                  <div className="phrase" key={i}><b>{en}</b><span>{zh}</span></div>
-                ))}
-              </div>
-              {selected.registerLadders.length > 0 && (
+          <>
+            <details className="cheatsheet">
+              <summary>📋 展开本场小抄（目标短语 · 语气三档 · 成功标准）</summary>
+              <div className="cheatsheet-body">
                 <div className="cs-col">
-                  <p className="label">语气三档（direct → softened → diplomatic）</p>
-                  {selected.registerLadders.map((l, i) => (
-                    <div key={i}>
-                      <div className="rung"><span className="step d">direct</span><span className="txt">{l.direct}</span></div>
-                      <div className="rung"><span className="step s">softened</span><span className="txt">{l.softened}</span></div>
-                      <div className="rung"><span className="step p">diplomatic</span><span className="txt">{l.diplomatic}</span></div>
-                    </div>
+                  <p className="label">目标短语</p>
+                  {selected.phraseBank.map(([en, zh], i) => (
+                    <div className="phrase" key={i}><b>{en}</b><span>{zh}</span></div>
                   ))}
                 </div>
-              )}
-              <div className="cs-col">
-                <p className="label">任务成功标准</p>
-                <ul className="criteria">{selected.successCriteria.map((c, i) => <li key={i}><span className="box">·</span>{c}</li>)}</ul>
+                {selected.registerLadders.length > 0 && (
+                  <div className="cs-col">
+                    <p className="label">语气三档（direct → softened → diplomatic）</p>
+                    {selected.registerLadders.map((l, i) => (
+                      <div key={i}>
+                        <div className="rung"><span className="step d">direct</span><span className="txt">{l.direct}</span></div>
+                        <div className="rung"><span className="step s">softened</span><span className="txt">{l.softened}</span></div>
+                        <div className="rung"><span className="step p">diplomatic</span><span className="txt">{l.diplomatic}</span></div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="cs-col">
+                  <p className="label">任务成功标准</p>
+                  <ul className="criteria">{selected.successCriteria.map((c, i) => <li key={i}><span className="box">·</span>{c}</li>)}</ul>
+                </div>
               </div>
-            </div>
-          </details>
+            </details>
+            {renderCustomContextDrawer()}
+          </>
         )}
 
         <div className="panel">
@@ -1342,7 +1748,7 @@ export default function Workplace() {
           {!meetingFinished && stepWaitingNext === null && (
             <div className="btnrow">
               <button className="btn"
-                disabled={busy || pending || uploading || micMode === 'recording' || (task.kind === 'written-artifact' || task.kind === 'clarify-mcq' ? !response.trim() : !recordingId)}
+                disabled={busy || pending || uploading || micMode === 'recording' || Boolean(hasCustomInput && customCheck && !customCheck.ok) || (task.kind === 'written-artifact' || task.kind === 'clarify-mcq' ? !response.trim() : !recordingId)}
                 onClick={submit}>{pending ? '评审中…' : busy ? '提交中…' : task.kind === 'clarify-mcq' ? '提交选择并获取讲解 →' : task.kind === 'written-artifact' ? (firstDraft ? '提交二稿并对比变化 →' : '提交并获取反馈 →') : (task.kind === 'meeting' || task.kind === 'conversation') && !stepMode ? '提交本回合并继续会议 →' : '提交录音并获取反馈 →'}</button>
               <button className="btn ghost" onClick={() => setView('scenario')}>返回场景</button>
             </div>
@@ -1353,6 +1759,11 @@ export default function Workplace() {
       {view === 'feedback' && <>
         <h1>反馈 · {selected ? SURFACE_ZH[selected.surface] : ''}</h1>
         <p className="sub">任务型三态观察 · 引用你的原文 · 无 band · 无虚假发音分数</p>
+        {lastSubmittedCustom && (
+          <div className="ctx-ok" role="note" style={{ marginBottom: 12 }}>
+            ⓘ 本次排练附带了你自填的脱敏会议背景（学习者自填数据），教练仍严格按服务端官方任务成功标准逐条评判。
+          </div>
+        )}
 
         {sortedTurnReviews.length === 0 && feedback.length === 0 && (
           <div className="panel wait-panel" role="status">

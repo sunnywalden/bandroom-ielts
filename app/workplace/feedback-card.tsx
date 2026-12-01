@@ -109,11 +109,13 @@ export default function WorkplaceFeedbackCard({
 
   const criteriaTransitions = useMemo(() => {
     if (!prevParsed?.structured || !parsed.structured) return [];
-    return parsed.criteria.map((curr, i) => {
+    const out: { label: string; from: CriterionState; to: CriterionState; changed: boolean }[] = [];
+    parsed.criteria.forEach((curr, i) => {
       const prev = prevParsed.criteria[i];
-      if (!prev || prev.state === 'unknown' || curr.state === 'unknown') return null;
-      return { label: curr.label, from: prev.state, to: curr.state, changed: prev.state !== curr.state };
-    }).filter((x): x is { label: string; from: CriterionState; to: CriterionState; changed: boolean } => Boolean(x));
+      if (!prev || prev.state === 'unknown' || curr.state === 'unknown') return;
+      out.push({ label: curr.label, from: prev.state, to: curr.state, changed: prev.state !== curr.state });
+    });
+    return out;
   }, [prevParsed, parsed]);
 
   const quoteDiff = useMemo(() => {
