@@ -658,13 +658,16 @@ export default function Workplace() {
     setWeeklyBusy(true);
     setWeeklyNotice('');
     try {
-      const res = await requestJSON<{ assigned?: WeeklyAssignment; error?: string }>('/api/workplace/assignments', {
+      // The route confirms persistence with a boolean (`{ assigned: true }`);
+      // the local row is built from the request we just made (GET returns the
+      // canonical server rows on next load). Never treat the boolean as a row.
+      const res = await requestJSON<{ assigned?: boolean; error?: string }>('/api/workplace/assignments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Bandroom-Account': account },
         body: JSON.stringify({ scenarioId: s.id, scenarioVersion: s.version, weekKey }),
       });
       if (res.response.ok) {
-        const entry: WeeklyAssignment = res.data.assigned ?? {
+        const entry: WeeklyAssignment = {
           scenarioId: s.id,
           scenarioVersion: s.version,
           weekKey,
@@ -696,13 +699,13 @@ export default function Workplace() {
     const added: WeeklyAssignment[] = [];
     for (const sc of toAdd) {
       try {
-        const res = await requestJSON<{ assigned?: WeeklyAssignment }>('/api/workplace/assignments', {
+        const res = await requestJSON<{ assigned?: boolean }>('/api/workplace/assignments', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Bandroom-Account': account },
           body: JSON.stringify({ scenarioId: sc.id, scenarioVersion: sc.version, weekKey }),
         });
         if (res.response.ok) {
-          added.push(res.data.assigned ?? {
+          added.push({
             scenarioId: sc.id,
             scenarioVersion: sc.version,
             weekKey,

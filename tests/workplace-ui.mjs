@@ -61,9 +61,10 @@ const mockFetch = async (url, init = {}) => {
     if (init.method === 'POST') {
       const body = JSON.parse(init.body);
       assignedPosts.push(body);
-      const assigned = { ...body, assignedAt: '2026-12-01T00:00:00Z' };
-      mockAssignments.push(assigned);
-      return response(200, { assigned });
+      mockAssignments.push({ ...body, assignedAt: '2026-12-01T00:00:00Z' });
+      // Real route contract: assignScenario returns { assigned: boolean }, NOT
+      // the row. The UI must build its local card from the request it sent.
+      return response(200, { assigned: true });
     }
     return response(200, { assignments: mockAssignments });
   }
@@ -420,6 +421,14 @@ test('Phase C3: weekly rehearsal pack generates role-matched assignments and lau
   await click(button(/一键生成本周 3 场排练/));
   assert.ok(assignedPosts.length >= 1, 'POST /api/workplace/assignments called');
   assert.ok(text().includes('待排练'), 'assigned cards appear in weekly strip');
+  // Regression (prod acceptance 2026-12-01): the POST route returns a boolean,
+  // so cards must still render surface titles and launch ops from the request.
+  const wcards = [...document.querySelectorAll('.wcard')];
+  assert.ok(wcards.length >= 3, 'three weekly cards rendered');
+  assert.ok(wcards.every(c => (c.querySelector('b')?.textContent ?? '').trim().length > 0),
+    'every weekly card shows a surface title (boolean assigned contract)');
+  assert.ok(wcards.every(c => c.querySelector('.wcard-ops')), 'every weekly card keeps launch ops');
+  assert.ok(button(/去排练/), 'weekly card 去排练 button present');
   // Launch 5-minute quick prep straight from the weekly strip
   await click(button(/5 分钟磨枪/));
   assert.ok(text().includes('5 分钟临阵磨枪'), 'quick prep view opened');
