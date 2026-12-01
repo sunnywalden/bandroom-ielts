@@ -1,0 +1,144 @@
+// V2 Phase B — shared client types & honest progress aggregation for the
+// workplace track (used by both /workplace and the dual-track Reports panel).
+// Honesty rule: ONLY observable counts and explicitly-labelled subjective
+// readiness self-ratings — NEVER IELTS bands or numeric proficiency scores.
+
+export type ReadinessLevel = 'not_ready' | 'with_notes' | 'ready';
+
+export type PhrasebookEntry = {
+  id: string;
+  en: string;
+  zh: string;
+  scenarioId: string;
+  surface: string;
+  roleLens: string;
+  rung?: 'direct' | 'softened' | 'diplomatic';
+  savedAt: string;
+};
+
+export type ReadinessEntry = {
+  attemptId: string;
+  scenarioId: string;
+  surface: string;
+  roleLens: string;
+  level: ReadinessLevel;
+  at: string;
+};
+
+export type AsrFlagEntry = {
+  attemptId: string;
+  scenarioId: string;
+  note: string;
+  at: string;
+};
+
+export type CriteriaSummary = {
+  observed: number;
+  partial: number;
+  unobserved: number;
+};
+
+export type RecentAttempt = {
+  attemptId?: string;
+  scenarioId: string;
+  surface?: string;
+  roleLens?: string;
+  taskIndex: number;
+  taskKind?: string;
+  criteriaSummary?: CriteriaSummary;
+  at: string;
+};
+
+export type WorkplaceNamespace = {
+  profile?: { role?: string };
+  lastAttempt?: RecentAttempt;
+  recentAttempts?: RecentAttempt[];
+  phrasebook?: PhrasebookEntry[];
+  readiness?: ReadinessEntry[];
+  asrFlags?: AsrFlagEntry[];
+};
+
+export const READINESS_META: Record<ReadinessLevel, { label: string; short: string; cls: string }> = {
+  not_ready: { label: '还不敢，需要再练', short: '还不敢', cls: 'r-low' },
+  with_notes: { label: '看小抄敢上场', short: '看小抄敢', cls: 'r-mid' },
+  ready: { label: '明天敢直接用', short: '敢直接用', cls: 'r-high' },
+};
+
+export const WORKPLACE_SURFACE_ZH: Record<string, string> = {
+  standup: '每日站会', 'code-review': 'Code Review 评论', 'debug-help': '求助 Debugging',
+  'async-message': '异步消息', 'requirement-clarify': '需求澄清 / 评审', triage: 'Triage / 报 Bug',
+  kickoff: '项目动员会', 'test-case-review': '用例评审', 'weekly-sync': '周会', retro: '总结会 / Retro',
+  demo: 'Feature Demo', interview: '技术面试', postmortem: 'Incident Postmortem', 'design-critique': '设计评审',
+};
+
+export const WORKPLACE_ROLE_ZH: Record<string, string> = {
+  fullstack: '全栈工程师', architect: '架构师', qa: '测试工程', pm: '产品经理', designer: 'UI 设计师',
+  frontend: '前端工程师', backend: '后端工程师', devops: 'DevOps 工程师',
+  'project-manager': '项目经理', 'product-manager': '产品经理',
+};
+
+export type SurfaceProgressRow = {
+  surface: string;
+  attempts: number;
+  observed: number;
+  partial: number;
+  unobserved: number;
+  latestReadiness?: ReadinessLevel;
+  latestAt: string;
+};
+
+export type WorkplaceProgressSummary = {
+  totalAttempts: number;
+  uniqueSurfaces: number;
+  phrasebookCount: number;
+  readinessCount: number;
+  readyOrNotesCount: number;
+  bySurface: SurfaceProgressRow[];
+};
+
+export function inferSurfaceFromId(scenarioId: string): string {
+  const known = Object.keys(WORKPLACE_SURFACE_ZH).sort((a, b) => b.length - a.length);
+  return known.find(sf => scenarioId === sf || scenarioId.startsWith(sf + '-')) ?? scenarioId;
+}
+
+/** Aggregate observable rehearsal counts and subjective readiness per surface. */
+export function summarizeWorkplaceProgress(wp?: WorkplaceNamespace | null): WorkplaceProgressSummary {
+  const attempts = Array.isArray(wp?.recentAttempts)
+    ? wp!.recentAttempts
+    : wp?.lastAttempt ? [wp.lastAttempt] : [];
+  const readiness = Array.isArray(wp?.readiness) ? wp!.readiness : [];
+  const phrasebook = Array.isArray(wp?.phrasebook) ? wp!.phrasebook : [];
+
+  const map = new Map<string, SurfaceProgressRow>();
+  for (const a of attempts) {
+    const sf = a.surface || inferSurfaceFromId(a.scenarioId);
+    const cur = map.get(sf) ?? { surface: sf, attempts: 0, observed: 0, partial: 0, unobserved: 0, latestAt: a.at };
+    cur.attempts += 1;
+    if (a.criteriaSummary) {
+      cur.observed += a.criteriaSummary.observed;
+      cur.partial += a.criteriaSummary.partial;
+      cur.unobserved += a.criteriaSummary.unobserved;
+    }
+    if (a.at > cur.latestAt) cur.latestAt = a.at;
+    map.set(sf, cur);
+  }
+  for (const r of readiness) {
+    const sf = r.surface || inferSurfaceFromId(r.scenarioId);
+    const cur = map.get(sf) ?? { surface: sf, attempts: 0, observed: 0, partial: 0, unobserved: 0, latestAt: r.at };
+    if (!cur.latestReadiness || r.at >= cur.latestAt) {
+      cur.latestReadiness = r.level;
+    }
+    if (r.at > cur.latestAt) cur.latestAt = r.at;
+    map.set(sf, cur);
+  }
+
+  const bySurface = [...map.values()].sort((a, b) => b.latestAt.localeCompare(a.latestAt));
+  return {
+    totalAttempts: attempts.length,
+    uniqueSurfaces: bySurface.length,
+    phrasebookCount: phrasebook.length,
+    readinessCount: readiness.length,
+    readyOrNotesCount: readiness.filter(r => r.level === 'ready' || r.level === 'with_notes').length,
+    bySurface,
+  };
+}
