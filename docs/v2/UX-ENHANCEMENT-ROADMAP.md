@@ -1,6 +1,7 @@
 # Bandroom V2 职场英语轨道 · 下一阶段 UX & 产品设计专项提升规划（定稿 v1.0）
 
 - 状态：已拍板（Owner 2026-12-01 确认：无真人调研环节，待决策项全部采用推荐项，立即按 Phase A → B → C 分阶段推进）
+- 交付进度：Phase A（PR #85）/ Phase B（PR #86）/ Phase C（PR #87）均已完成「合并 → 部署 → 生产核验」闭环；Phase C 完整交付证据见 [UX-PHASE-C-DELIVERY.md](UX-PHASE-C-DELIVERY.md)（2026-12-01）
 - 基线：`.sites-checkout` @ `f826924`（main · 80 场景包 / 7 角色 / 73 场会议 · 2026-11-30 生产验收通过）
 - 关联：`docs/v2/PRD.md`、`docs/v2/SCENARIO-DESIGN-REVIEW.md`、`docs/v2/ROLE-JOURNEY-AUDIT.md`、`docs/v2/MEETING-SIM-DESIGN.md`
 
