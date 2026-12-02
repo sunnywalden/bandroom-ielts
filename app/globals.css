@@ -26,3 +26,17 @@
 .inbox-row-actions{display:flex;gap:14px;margin-top:2px}
 .inbox-new{width:6px;height:6px;border-radius:50%;background:#a65836;display:inline-block}
 @media(max-width:720px){.inbox .inbox-title{display:none}.inbox{margin-right:6px}}
+.auth-gate{min-height:70vh;display:grid;place-items:center;padding:24px 16px}
+.auth-card{width:min(540px,100%);border:1px solid var(--line);border-radius:13px;background:var(--white);box-shadow:0 3px 9px rgb(49 60 43/4%);padding:clamp(24px,5vw,40px);line-height:1.7}
+.auth-eyebrow{font:600 10px/1.5 var(--mono);letter-spacing:1.65px;text-transform:uppercase;color:#637867;margin-bottom:10px}
+.auth-card h1{font-size:clamp(24px,4vw,34px);line-height:1.35;letter-spacing:-.8px;margin:0 0 12px}
+.auth-card p{color:#5a695f;margin:0 0 12px}
+.auth-email{font-family:var(--mono);font-size:13px;color:#285341!important;background:#edf3e7;border:1px solid #d8e4d0;border-radius:7px;padding:8px 11px;display:inline-block}
+.auth-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.auth-primary,.auth-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:7px;padding:9px 17px;font-size:14px;font-weight:650;text-decoration:none}
+.auth-primary{background:#255846;color:#fff;border:1px solid #255846}
+.auth-secondary{border:1px solid #c9d4c7;background:#fafcf7;color:#2b5440}
+.auth-hint{font-size:12px!important;color:#6b7a6c!important;margin-top:14px!important}
+.auth-expiry-warn{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:9px 16px;background:#fef6e4;border-bottom:1px solid #ead49b;color:#5b4212;font-size:13px}
+.auth-expiry-link{font-weight:650;color:#255846;text-decoration:underline;white-space:nowrap}
+@media(max-width:445px){.auth-actions .auth-primary,.auth-actions .auth-secondary{width:100%}}

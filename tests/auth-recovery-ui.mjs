@@ -65,7 +65,8 @@ test('auth wall primary action recovers in the same tab, not a dead-end new tab'
  const link=primaryLink();
  assert.ok(link,'auth wall shows the primary sign-in action');
  assert.equal(link.getAttribute('target'),null,'same-tab recovery: a new tab only re-renders the wall when the session is already valid');
- assert.equal(link.getAttribute('href'),'/','production login is owned by edge Access; / lets it challenge in-tab');
+ assert.match(link.getAttribute('href'),/^\/cdn-cgi\/access\/login\?redirect_url=/, 'full-page Access login carries the return path');
+ assert.match(decodeURIComponent(link.getAttribute('href')),/redirect_url=\//, 'return path is same-site');
 });
 test('a locked tab re-reads the checkpoint on focus and unlocks once the session is healthy',async()=>{
  await mount();

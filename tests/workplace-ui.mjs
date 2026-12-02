@@ -51,10 +51,12 @@ const { createRoot } = await import('react-dom/client');
 const { default: Workplace } = await import('../.sites-runtime/tests/workplace-page.mjs');
 
 const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-let root, calls, attemptBodies, statePuts, assignedPosts, mockAssignments, customCatalog, feedbackReady, customFeedbackResponse, customStatePayload;
+let root, calls, attemptBodies, statePuts, assignedPosts, mockAssignments, customCatalog, feedbackReady, customFeedbackResponse, customStatePayload, customReviewStatus;
 const realFetch = globalThis.fetch;
 const mockFetch = async (url, init = {}) => {
   calls.push([String(url), init]);
+  if (String(url) === '/api/session') return response(200, { state: 'ok', reason: 'ok', user: { emailMasked: 'o***@example.com', role: 'learner' }, entitlements: { workplace: true, detectorSelfListen: false, contrastTts: false }, consent: { version: null, at: null, required: 'voice-processing-v1', valid: true }, expiresAt: null });
+  if (String(url) === '/api/workplace/review-status') return response(200, customReviewStatus ?? { executor: 'local', online: true, queued: 0, running: 0, etaSeconds: 0 });
   if (String(url) === '/api/state') return response(200, customStatePayload ?? { account: 'owner-test', revision: 3 });
   if (String(url) === '/api/workplace/catalog') return response(200, { scenarios: customCatalog ?? fixtures });
   if (String(url).startsWith('/api/workplace/assignments')) {
@@ -107,6 +109,7 @@ beforeEach(() => {
   feedbackReady = true;
   customFeedbackResponse = null;
   customStatePayload = null;
+  customReviewStatus = null;
   localStorage.clear();
   window.history.replaceState(null, '', '/');
   globalThis.fetch = mockFetch;
@@ -476,4 +479,33 @@ test('Phase C2 & C4: release-signoff studio chrome and fail-closed sanitized cus
     riskOrAsk: 'One known cosmetic bug; rollback under 5m',
   });
   assert.ok(text().includes('本次排练附带了你自填的脱敏会议背景'), 'honesty badge shown in feedback');
+});
+
+test('V3 B2/C1: empty catalog avoids internal jargon; practice and feedback show review status', async () => {
+  customCatalog = [];
+  await mount();
+  assert.ok(text().includes('内容库正在同步'), 'empty catalog shows syncing guidance');
+  assert.ok(!text().includes('publish_scenario'), 'learner UI never mentions internal tool names');
+  assert.ok(!text().includes('sign_in_required'), 'learner UI never renders raw error codes');
+  await unmount();
+
+  customCatalog = null;
+  feedbackReady = false;
+  customReviewStatus = { executor: 'local', online: false, queued: 1, running: 0, etaSeconds: null };
+  await mount();
+  await click([...document.querySelectorAll('.scard')].find(c => c.textContent.includes('异步消息')));
+  await click(button(/异步写作/));
+  assert.ok(text().includes('评审服务离线，录音已保留'), 'practice view shows offline notice');
+
+  customReviewStatus = { executor: 'local', online: true, queued: 2, running: 0, etaSeconds: 90 };
+  const textarea = document.querySelector('textarea');
+  const taSetter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set;
+  await act(async () => {
+    taSetter.call(textarea, 'Quick async update covering rollout status and next step.');
+    textarea.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  await flush();
+  await click(button(/提交并获取反馈/));
+  assert.ok(text().includes('排队 2 项'), 'feedback wait panel shows queue count');
+  assert.ok(text().includes('预计约 2 分钟'), 'feedback wait panel shows ETA');
 });

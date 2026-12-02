@@ -13,6 +13,10 @@
 // Paths are repo-relative POSIX paths.
 export const TENANT_DB_ALLOWLIST = [
   {
+    file: "lib/workplace/global-catalog.ts",
+    reason: "V3 B1: workplace_scenarios_global is shared read-only configuration with no user_id; it is never tenant data",
+  },
+  {
     file: "lib/review-tasks.ts",
     reason: "runner queue (claimNextReviewTask) deliberately claims across tenants and derives the tenant from the claimed row",
   },
@@ -23,6 +27,10 @@ export const TENANT_DB_ALLOWLIST = [
   {
     file: "app/api/dsr/route.ts",
     reason: "DSR jobs are service rows keyed by an explicit authenticated userId/jobId; audit anonymisation is cross-tenant",
+  },
+  {
+    file: "app/api/admin/allowlist/route.ts",
+    reason: "V3 A3: allowlist administration is global policy keyed by normalized email, not tenant content",
   },
   {
     file: "app/api/admin/breakglass/route.ts",

@@ -4,6 +4,7 @@
 // teams for day-to-day communication without regressing the IELTS studio.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { requestJSON } from '../request-json';
+import AuthGate from '../auth-gate';
 import SessionRecorder, { type MicMode } from '../speaking-recorder';
 import { uploadWorkplaceTake } from './recording-client';
 import { fetchMeetingTts, fetchWorkplaceItemTts } from './tts-client';
@@ -175,7 +176,7 @@ function countScriptedLearnerTurns(task?: WorkplaceTask): number {
   return 0;
 }
 
-export default function Workplace() {
+function WorkplacePage() {
   const [account, setAccount] = useState('');
   const revision = useRef(0);
   const [scenarios, setScenarios] = useState<WorkplaceScenario[]>([]);
@@ -195,6 +196,10 @@ export default function Workplace() {
   const [taskState, setTaskState] = useState('');
   const [taskStageName, setTaskStageName] = useState<string | null>(null);
   const [taskKindName, setTaskKindName] = useState<string | null>(null);
+  // V3 C1: executor heartbeat + queue depth. Read-only; never claims a task.
+  const [reviewStatus, setReviewStatus] = useState<{
+    executor: 'local' | 'cloud' | 'none'; online: boolean; queued: number; running: number; etaSeconds: number | null;
+  } | null>(null);
   const [feedbackRecordingId, setFeedbackRecordingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback[]>([]);
 
@@ -305,12 +310,21 @@ export default function Workplace() {
     const initialLevel = urlFilters.level ?? 'all';
     setLevelState(initialLevel);
 
-    const state = await requestJSON<{ account: string; revision: number; state?: { workplace?: WorkplaceNamespace } | null }>('/api/state');
+    const state = await requestJSON<{ account: string; revision: number; state?: { workplace?: WorkplaceNamespace } | null; error?: string }>('/api/state');
     let wp: WorkplaceNamespace | undefined;
     if (state.response.ok) {
       setAccount(state.data.account);
       revision.current = state.data.revision ?? 0;
       wp = state.data.state?.workplace;
+    } else if (state.response.type === 'opaqueredirect' || state.response.status === 401 || state.response.status === 403) {
+      // AuthGate already approved this mount; this is a mid-session loss or
+      // identity change. Never continue to the catalog (that is how the old
+      // 401 + empty-catalog screen happened).
+      setError(state.response.type === 'opaqueredirect' || state.response.status === 401 || state.data?.error === 'sign_in_required'
+        ? '登录已过期，请重新登录后继续。'
+        : '当前账号暂时无法访问职场英语，请刷新或联系管理员。');
+      setLoaded(true);
+      return;
     }
 
     const initialRole = urlFilters.role
@@ -348,8 +362,22 @@ export default function Workplace() {
 
     if (Array.isArray(wp?.asrFlags)) setAsrFlags(wp!.asrFlags);
 
-    const cat = await requestJSON<{ scenarios: WorkplaceScenario[]; error?: string }>('/api/workplace/catalog');
-    if (cat.response.status === 403) { setLocked(true); setLoaded(true); return; }
+    const cat = await requestJSON<{ scenarios: WorkplaceScenario[]; error?: string; meta?: { count: number; source?: { global: number; user: number } } }>('/api/workplace/catalog');
+    if (!cat.response.ok) {
+      const code = cat.data?.error;
+      if (cat.response.status === 403 && code === 'workplace_not_entitled') {
+        setLocked(true);
+        setLoaded(true);
+        return;
+      }
+      if (cat.response.type === 'opaqueredirect' || cat.response.status === 401 || cat.response.status === 403) {
+        setError(cat.response.type === 'opaqueredirect' || cat.response.status === 401 || code === 'sign_in_required'
+          ? '登录已过期，请重新登录后继续。'
+          : '当前账号暂时无法访问职场英语，请刷新或联系管理员。');
+        setLoaded(true);
+        return;
+      }
+    }
     if (cat.response.ok) {
       const byId = new Map<string, WorkplaceScenario>();
       for (const s of cat.data.scenarios ?? []) {
@@ -375,7 +403,9 @@ export default function Workplace() {
           setView('scenario');
         }
       }
-    } else setError(cat.data?.error ?? 'catalog_load_failed');
+    } else {
+      setError('内容加载失败，请稍后重试。');
+    }
     setLoaded(true);
   }, [weekKey]);
 
@@ -421,6 +451,32 @@ export default function Workplace() {
     }
     pollRef.current = setTimeout(() => poll(id, criteriaForSummary), 2500);
   }, [recordCriteriaOntoHistory]);
+
+  const refreshReviewStatus = useCallback(async () => {
+    try {
+      const res = await requestJSON<{
+        executor: 'local' | 'cloud' | 'none'; online: boolean; queued: number; running: number; etaSeconds: number | null;
+      }>('/api/workplace/review-status', { cache: 'no-store' });
+      if (res.response.ok) setReviewStatus(res.data);
+    } catch { /* status is advisory; keep the last known value */ }
+  }, []);
+
+  useEffect(() => {
+    if (view !== 'practice' && view !== 'feedback') return;
+    if (view === 'feedback' && (feedback.length > 0 || !['queued', 'running', 'retry_wait'].includes(taskState))) return;
+    void refreshReviewStatus();
+    const timer = setInterval(() => void refreshReviewStatus(), 15_000);
+    return () => clearInterval(timer);
+  }, [view, taskState, feedback.length, refreshReviewStatus]);
+
+  const reviewStatusLine = (() => {
+    if (!reviewStatus) return '';
+    if (reviewStatus.executor === 'none') return '评审服务未配置，录音已为你保留。';
+    if (!reviewStatus.online) return '评审服务离线，录音已保留；服务恢复后会自动处理。';
+    const eta = reviewStatus.etaSeconds;
+    const etaText = eta === null ? '预计时间待定' : eta <= 60 ? '预计 1 分钟内' : `预计约 ${Math.ceil(eta / 60)} 分钟`;
+    return `评审服务在线 · 排队 ${reviewStatus.queued} 项 · ${etaText}`;
+  })();
 
   const resetVoice = useCallback(() => {
     setTake(null); setRecordingId(''); setUploadError(''); setUploading(false); setPending(false);
@@ -816,7 +872,11 @@ export default function Workplace() {
       }
     } else {
       setPending(false);
-      setError(res.data?.message ?? res.data?.error ?? 'submit_failed');
+      if (res.response.type === 'opaqueredirect' || res.response.status === 401) {
+        setError('登录已过期，请重新登录后继续（当前草稿和录音仍保留）。');
+      } else {
+        setError(res.data?.message ?? res.data?.error ?? 'submit_failed');
+      }
     }
   }, [selected, taskIndex, response, recordingId, convCursor, account, poll, pollTurnReview, pending, stepMode, resetVoice, advanceAfterTurn, recentAttempts, stopAudio, role, phrasebook, readinessList, priorByTask, hasCustomInput, customCheck]);
 
@@ -1162,8 +1222,8 @@ export default function Workplace() {
           {LEVELS.map(l => <button key={l.key} role="tab" aria-selected={level === l.key}
             className={`rchip lchip${level === l.key ? ' on' : ''}`} onClick={() => setLevel(l.key)}>{l.label}</button>)}
         </div>
-        {error && <p className="note">错误：{error}</p>}
-        {scenarios.length === 0 && <p className="note">尚无已发布的场景。管理员可通过 publish_scenario 发布「全栈 × 站会」等场景包。</p>}
+        {error && <p className="note" role="alert">{error}</p>}
+        {scenarios.length === 0 && !error && <p className="note">内容库正在同步，请稍后重试。如果一直为空，请联系管理员。</p>}
         {scenarios.length > 0 && visible.length === 0 && <p className="note">当前角色 × 难度组合暂无已发布的场景包。切换其他角色、难度或「全部」查看。</p>}
         {TIERS.map(tier => {
           const items = sortTierScenarios(visible.filter(s => tier.surfaces.includes(s.surface)), tier.surfaces);
@@ -1508,6 +1568,7 @@ export default function Workplace() {
               {uploadError && <p className="note">上传失败：{uploadError}
                 <button className="btn ghost" onClick={() => take && uploadTake(take)}>重试上传</button></p>}
               {recordingId && !uploading && <p className="note">录音已就绪 ✓</p>}
+              {reviewStatusLine && spTask?.kind === 'spoken-turn' && <p className="wait-sub" role="status">{reviewStatusLine}</p>}
               {error && <p className="note">错误：{error}</p>}
               <div className="btnrow">
                 <button className="btn"
@@ -1747,6 +1808,7 @@ export default function Workplace() {
               </>}
             </>;
           })()}
+          {reviewStatusLine && task.kind !== 'clarify-mcq' && <p className="wait-sub" role="status">{reviewStatusLine}</p>}
           {error && <p className="note">错误：{error}</p>}
           {!meetingFinished && stepWaitingNext === null && (
             <div className="btnrow">
@@ -1772,6 +1834,7 @@ export default function Workplace() {
           <div className="panel wait-panel" role="status">
             <p className="label">评审进度</p>
             <p className="wait-main">🎧 {stageStatusLabel(taskState || 'queued', taskStageName, taskKindName)}</p>
+            {reviewStatusLine && <p className="wait-sub">{reviewStatusLine}</p>}
             <p className="wait-sub">反馈生成后将自动呈现；基于你的原话与任务成功标准逐条给出证据，不打假分。</p>
           </div>
         )}
@@ -1856,4 +1919,11 @@ export default function Workplace() {
       </>}
     </div>
   );
+}
+
+// V3 A4: the AuthGate runs before any progress/catalog request. The inner page
+// only mounts when /api/session says ok, so a 401/403 reason never renders as
+// an empty catalog or the entitlement lock card.
+export default function Workplace() {
+  return <AuthGate surface="workspace"><WorkplacePage /></AuthGate>;
 }

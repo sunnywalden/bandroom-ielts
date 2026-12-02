@@ -33,7 +33,9 @@ globalThis.__wpDb = drizzle(d1, { schema });
 const mock = source => ({ url: "data:text/javascript," + encodeURIComponent(source), shortCircuit: true });
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier === "cloudflare:workers") return mock("export const env={}");
+    if (specifier === "cloudflare:workers") return mock(
+      "export const env=new Proxy({},{get(_t,k){return (globalThis.__wpEnv??{})[k]}});",
+    );
     if (specifier === "@/db") return mock("export function getDb(){return globalThis.__wpDb};export function getTenantDb(){return globalThis.__wpDb};export function drizzleFromBinding(){return globalThis.__wpDb}");
     if (specifier.startsWith("@/")) return { url: new URL(specifier.slice(2) + ".ts", root).href, shortCircuit: true };
     if ((specifier.startsWith("./") || specifier.startsWith("../"))
@@ -46,7 +48,8 @@ registerHooks({
 });
 
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
-const { publishScenario, readScenario, listCatalog, assignScenario, listAssignments } = await import("../lib/workplace/catalog.ts");
+const { publishScenario, readScenario, listCatalog, listCatalogWithMeta, assignScenario, listAssignments } = await import("../lib/workplace/catalog.ts");
+const { seedGlobalScenarios, readGlobalScenario } = await import("../lib/workplace/global-catalog.ts");
 const { createReviewTaskStatement } = await import("../lib/review-tasks.ts");
 
 const input = {
@@ -121,4 +124,88 @@ test("createReviewTaskStatement writes context_kind; legacy default is ielts", a
   await createReviewTaskStatement(d1, { taskId: "t-ielts", reviewJobId: "job-2", userId: "u-1", kind: "text", attemptId: "a-2", day: 12, attemptRevision: 1, now: 1 }).run();
   const ielts = sql.prepare("SELECT context_kind FROM review_tasks WHERE id=?").get("t-ielts");
   assert.equal(ielts.context_kind, "ielts");
+});
+
+// --- V3 B1: global catalog fallback -----------------------------------------
+globalThis.__wpEnv = {};
+const inputB = {
+  ...input,
+  id: "triage-fullstack",
+  surface: "triage",
+  situation: { zh: "分诊一个阻塞问题。", en: "Triage a blocker." },
+  tasks: [{ kind: "spoken-turn", brief: "Ask for the missing evidence.", timeLimitSec: 30 }],
+};
+const inputNewer = {
+  ...input,
+  version: "v9",
+  situation: { zh: "更新后的站会版本。", en: "Newer standup version." },
+};
+
+test("migrations 0018/0019 add the allowlist and global catalog tables", () => {
+  assert.ok(migrationFiles.includes("0018_access_allowlist.sql"));
+  assert.ok(migrationFiles.includes("0019_workplace_global_catalog.sql"));
+  const tables = sql.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name);
+  assert.ok(tables.includes("access_allowlist"));
+  assert.ok(tables.includes("workplace_scenarios_global"));
+});
+
+test("global catalog: per-user id wins, global fills missing ids, both verify SHA", async () => {
+  const scenario = await parseScenario(input);
+  const newer = await parseScenario(inputNewer);
+  const other = await parseScenario(inputB);
+  globalThis.__wpEnv = {BANDROOM_GLOBAL_CATALOG: "1"};
+  assert.deepEqual(await seedGlobalScenarios([scenario, newer, other]), {inserted: 3, existing: 0, failed: []});
+
+  // u-1 owns standup-fullstack v1: the newer global version must NOT replace it.
+  const user = await listCatalogWithMeta("u-1");
+  assert.equal(user.scenarios.find(s => s.id === "standup-fullstack").version, "v1");
+  assert.equal(user.source.user, 1);
+  assert.equal(user.source.global, 1, "only triage-fullstack comes from global; standup is user-owned");
+  assert.ok(user.scenarios.some(s => s.id === "triage-fullstack"));
+
+  // A user with no private rows sees every global id at its highest version.
+  const fresh = await listCatalogWithMeta("u-fresh");
+  assert.equal(fresh.scenarios.length, 2);
+  assert.equal(fresh.scenarios.find(s => s.id === "standup-fullstack").version, "v9");
+  assert.equal(fresh.source.user, 0);
+  assert.equal(fresh.source.global, 2);
+
+  // Exact version reads do not drift.
+  assert.equal((await readScenario("u-fresh", "standup-fullstack", "v1")).version, "v1");
+  assert.equal((await readScenario("u-fresh", "standup-fullstack", "v9")).version, "v9");
+});
+
+test("global catalog: tampering fails closed on read and browse", async () => {
+  const scenario = await parseScenario(inputNewer);
+  sql.prepare("UPDATE workplace_scenarios_global SET payload_json=? WHERE id=? AND version=?")
+    .run(JSON.stringify({ ...scenario, rubricRef: "evil" }), "standup-fullstack", "v9");
+  assert.equal(await readGlobalScenario("standup-fullstack", "v9"), null);
+  const fresh = await listCatalogWithMeta("u-fresh");
+  assert.equal(fresh.scenarios.find(s => s.id === "standup-fullstack").version, "v1", "corrupt v9 is dropped");
+});
+
+test("global catalog: cross-tenant rows never leak into another user's browse", async () => {
+  const scenario = await parseScenario(input);
+  await publishScenario("u-other-global", scenario);
+  sql.prepare("UPDATE workplace_scenarios SET provenance='synthetic' WHERE user_id=?")
+    .run("u-other-global");
+  const fresh = await listCatalog("u-fresh");
+  assert.ok(!fresh.some(s => s.sha256 === scenario.sha256 && s.provenance === "synthetic"));
+});
+
+test("global seed: a SHA owned by another id is a failure, not a silent skip", async () => {
+  const scenarioB = await parseScenario(inputB);
+  sql.prepare("DELETE FROM workplace_scenarios_global WHERE id=?").run("triage-fullstack");
+  sql.prepare("INSERT INTO workplace_scenarios_global (id,version,sha256,surface,role_lens,level,payload_json,provenance,created_at) VALUES (?,?,?,?,?,?,?,?,?)")
+    .run("collision-owner", "v1", scenarioB.sha256, "triage", "fullstack", null, JSON.stringify(scenarioB), "original", "2026-12-02");
+  const result = await seedGlobalScenarios([scenarioB]);
+  assert.deepEqual(result.failed, [{id: "triage-fullstack", version: "v1", reason: "sha_collision"}]);
+});
+
+test("flag off: the global catalog is invisible and behaviour matches pre-V3", async () => {
+  globalThis.__wpEnv = {};
+  const user = await listCatalogWithMeta("u-1");
+  assert.equal(user.source.global, 0);
+  assert.equal((await listCatalog("u-fresh")).length, 0);
+  assert.equal(await readScenario("u-fresh", "standup-fullstack", "v1"), null);
 });

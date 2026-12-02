@@ -8,7 +8,7 @@ export async function requestJSON<T=unknown>(url:string,init:RequestInit={},time
   });
   try {
     return await Promise.race([deadline,(async()=>{
-      const response=await fetch(url,{...init,signal:controller.signal});
+      const response=await fetch(url,{redirect:'manual',...init,signal:controller.signal});
       // Authentication redirects often have no JSON body.
       const data=await response.json().catch(()=>null) as T;
       return {response,data};
