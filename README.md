@@ -38,7 +38,7 @@ See the [Wiki](https://github.com/sunnywalden/bandroom-ielts/wiki) (versioned so
 Versioned product design lives next to the wiki mirror:
 
 - [`docs/v2/`](docs/v2/PRD.md) — workplace-track PRD, system design, implementation plan, and Phase C delivery/acceptance.
-- [`docs/v3/`](docs/v3/README.md) — 2026-12-02 fix and optimization plan (login, global scenario catalog, review pipeline, learner content, UX, access/privacy). Design and backlog only; not implemented.
+- [`docs/v3/`](docs/v3/README.md) — 2026-12-02 fix and optimization plan (login, global scenario catalog, review pipeline, learner content, UX, access/privacy). Design and backlog only; not implemented. User needs for the workplace track: [`docs/v3/USER-NEEDS.md`](docs/v3/USER-NEEDS.md).
 
 ## Quick start
 
