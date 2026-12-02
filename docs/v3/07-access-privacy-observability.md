@@ -30,7 +30,7 @@
 | 谁能看见录音 | 管理员默认内容不可见；跨租户读取需要审计过的 break-glass。【代码】`lib/route-guard.ts` 注释 | 同意页用一句话写明：管理员默认看不到录音，例外会留下记录 |
 | 云端化之后的数据流 | 录音今天经本机 runner 流转【文档】 | 云端执行器不再经过个人电脑。文案里写明这一变化 |
 | 数据所在地 | TTS 使用中国大陆 DashScope 接口【代码】 | 人到新加坡之后是否改国际站点，是数据落地与延迟问题【待核实】。本文不做法律结论 |
-| 删除与导出 | `app/api/dsr`、`lib/dsr.ts`、备份已存在【代码】 | 设置页提供入口。做一次删除演练，确认 R2 与 D1 都按清单清空 |
+| 删除与导出 | `app/api/dsr`、`lib/dsr.ts`、备份已存在【代码】。导出表清单和删除步骤都 **没有** `workplace_scenarios`、`workplace_assignments`、`user_entitlements`，R2 也只列了 `speaking/` 与 `review-checkpoints/`，没有 `workplace/{userId}/`【代码核实】`lib/dsr.ts` 的 `exportDsr` 与 `speakingPrefix` | 设置页提供入口。演练的清单必须包含：用户自己的职场场景行与分配、`workplace_profile`、`learner_goals`、`user_entitlements`、R2 前缀 `workplace/{userId}/`，以及上面已有的雅思对象。全局场景表和 `access_allowlist` 是共享策略，不随某个用户删除。用户行的删除仍走 `revokeUser` 墓碑，这样白名单里留下的邮箱不能把同一个 `(iss, sub)` 再开成新租户。建这些表的同一次改动就要把它们加进导出和删除，不能等演练那一周 |
 
 ## 可观测性（G3）
 
@@ -45,9 +45,9 @@
 
 | 层 | 新增 | 现有基础【代码】 |
 |---|---|---|
-| 单元 | auth reason 矩阵；白名单开通；SHA 篡改拒绝；TS 与 Python 校验器一致性；按级别词数门禁 | `tests/auth-adapter.test.mjs`、`tests/workplace-catalog.test.mjs`、`tests/workplace-content.test.mjs` |
-| 集成 | 全局目录回退；执行器 claim/complete 幂等与并发；hybrid；熔断与退避 | `tests/lease-integration.test.mjs`、`tests/review-tasks.mjs`、`tests/review-tools.mjs` |
-| 界面 | AuthGate 各状态；会话过期；360px；内部词扫描 | `tests/workplace-ui.mjs`、`tests/auth-recovery-ui.mjs`、`tests/browser-fixture.mjs` |
+| 单元 | auth reason 矩阵（含 identity_conflict、suspended 不被白名单覆盖、不开检测器权益、不写 consent）；SHA 篡改拒绝；私有 id 优先；TS 与 Python 校验器一致性；按级别词数门禁 | `tests/auth-adapter.test.mjs`、`tests/workplace-catalog.test.mjs`、`tests/workplace-content.test.mjs` |
+| 集成 | 全局目录回退；执行器只领 workplace；userId 不一致则不调用模型；同一 fence 不重复记账；hybrid；熔断与退避 | `tests/lease-integration.test.mjs`、`tests/review-tasks.mjs`、`tests/review-tools.mjs` |
+| 界面 | AuthGate 各状态；403 不再一律变成登录卡或锁定卡；回跳拒绝外站；会话过期；360px；内部词扫描 | `tests/workplace-ui.mjs`、`tests/auth-recovery-ui.mjs`、`tests/browser-fixture.mjs` |
 | 真机 | iOS Safari、Android Chrome 的录音与播放；大陆网络 | 无自动化，需人工 |
 | 门禁 | 新测试并入 `pnpm run test:workplace` 与 `pnpm run test:review` | `package.json` 已有这两个脚本。2026-12-01 验收记录写 `test:review` 453/453【文档】。那不是当前的计数，落地时以当次运行为准 |
 
@@ -55,6 +55,6 @@
 
 | 项 | 内容 |
 |---|---|
-| 验收 | 有一份大陆实测记录（成功率、耗时、选定方案）。第一次录音前看到同意 v2。删除演练通过。上述事件能在日志里检索。 |
+| 验收 | 有一份大陆实测记录（成功率、耗时、选定方案）。第一次录音前看到同意 v2。删除演练的清单含职场录音前缀和新增的每用户表，且不含全局场景表。上述事件能在日志里检索。 |
 | 回滚 | 域名切换前保留旧入口。同意版本回退只影响新的同意文案，不删除历史事件。观测只增不改旧指标的含义。 |
-| 工作量 | G1 实测 1 人日，迁移 0–8；G2 2–3；G3 3–4【推断】。 |
+| 工作量 | G1 实测 1 人日，迁移 0–8；G2 3–4（含把已有职场对象补进 DSR）；G3 3–4【推断】。 |

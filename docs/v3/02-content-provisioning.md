@@ -34,17 +34,18 @@ CREATE INDEX IF NOT EXISTS wsg_surface ON workplace_scenarios_global (surface, r
 
 | 模块 | 改动 |
 |---|---|
-| `lib/workplace/catalog.ts` | `listCatalog`：合并全局行与该用户行，同一 `id` 取最高版本（页面第 354–358 行已经按 version 去重，服务端仍要做一次，避免客户端漏）。`readScenario`：先读用户行，没有再读全局行，两处都重算 SHA。`publishScenario` 保持不变，服务用户专属场景。浏览路径对全局行同样 SHA 失败关闭。 |
+| `lib/workplace/catalog.ts` | `listCatalog`：某个 `id` 只要该用户有行，就只用该用户行里的最高版本；全局表只补充用户完全没有的 `id`。不用「两边一起取最高版本」，否则较新的全局包会盖住用户的私有旧版本。`readScenario(userId, id, version)` 在带了 version 时精确匹配该版本，不跟着种子漂到更新的版本。先用户行、后全局行，两处都重算 SHA。`publishScenario` 保持不变。浏览路径对全局行同样 SHA 失败关闭。 |
 | 租户防护 | 【代码核实】`scripts/tenant-db-allowlist.mjs` 是允许引用无作用域 `getDb()` 的 **文件** 列表，不是表名单。`lib/tenant-db.ts` 的 `TENANT_TABLES` 要求 `workplace_scenarios` 的语句带 `user_id`。全局表没有 `user_id`，所以：不要把它加入 `TENANT_TABLES`；用独立模块查询它；该模块若调用 `getDb()`，把这个文件加入 allowlist 并在 `tests/tenant-access-guard.test.mjs` 登记理由。再补一条测试：全局读取不能返回另一个用户的 `workplace_scenarios` 行，用户行也不能借全局表被跨租户写。 |
-| 已有 owner 的 481 行 | 不迁移、不删除。全局目录稳定一个版本周期后，再决定是否清理 owner 上的重复默认包。 |
+| 已有 owner 的 481 行 | 不迁移、不删除。清理的前提是：每条评审快照引用的 SHA 仍能由「该用户行或全局行」读到。做不到就保留 owner 行。 |
 | `GET /api/workplace/catalog` | 返回 `{ scenarios, meta: { count, source: { global, user } } }`，让界面区分「真的没有」和「没加载」。 |
 
 ## 种子发布（B2）
 
 1. `scripts/seed-workplace.mjs` 读取 `lib/workplace/content/index.ts` 的 `workplaceContent`，逐包走现有 `parseScenario`（校验与 SHA）。
-2. `POST /api/admin/seed-scenarios`（`requireAdminScope` 或服务令牌）批量写入全局表，`ON CONFLICT DO NOTHING`。返回新增、已存在、校验失败的数量。
-3. 部署流程在 `wrangler deploy` 成功后跑一次种子；脚本输出进审计日志。种子失败不得让已有全局行回滚成空。
+2. `POST /api/admin/seed-scenarios`（`requireAdminScope` 或服务令牌，并过 `crossOrigin`）批量写入全局表。主键 `(id, version)` 冲突且 SHA 相同：已存在。同一 SHA 被另一个 `id` 占用：记为校验失败，不当成成功跳过。校验失败的包不插入。已插入的行不 UPDATE；改内容必须升版本。
+3. 部署流程在 `wrangler deploy` 成功后跑一次种子；脚本输出进审计日志。种子失败不得让已有全局行回滚成空。`BANDROOM_GLOBAL_CATALOG` 默认 `0`，种子至少成功一次之后才打开。
 4. CI 检查：注册表里每个 `(id, version)` 的 SHA 与预期全局行一致，防止改了内容却没有升版本。
+5. 迁移只建新表和新索引，不改 `workplace_scenarios` 的现有行。
 
 ## 空态与首次使用
 
@@ -53,7 +54,7 @@ CREATE INDEX IF NOT EXISTS wsg_surface ON workplace_scenarios_global (surface, r
 | 状态 | 文案方向 | 主操作 |
 |---|---|---|
 | 未登录 / 会话过期 | 「登录已过期，请重新登录后继续」 | 重新登录 |
-| 已登录但未开通 | 「这个邮箱还没有开通职场英语，请联系 Henry」，显示脱敏邮箱 | 换邮箱登录 / 把邮箱复制给管理员 |
+| 已登录但未开通 | 「这个邮箱还没有开通职场英语，请联系管理员」，显示脱敏邮箱 | 换邮箱登录 / 把邮箱复制给管理员 |
 | 待批准 | 「已提交，等待批准」 | 刷新状态 |
 | 已开通但目录为空（不应发生） | 「内容库正在同步，请稍后重试」，并上报 `catalog_empty` | 重试 / 反馈 |
 | 已开通、第一次进入 | 四步：选角色 → 每周时间与目标日期 → 同意语音条款 → 麦克风检查，然后推荐「今天 5 分钟」的一个入门包 | 开始第一次排练 |
@@ -64,6 +65,6 @@ CREATE INDEX IF NOT EXISTS wsg_surface ON workplace_scenarios_global (surface, r
 
 | 项 | 内容 |
 |---|---|
-| 验收 | 新激活的白名单用户第一次打开 `/workplace`，不经人工发布即可看到注册表中的默认包（当前 99）。同一 `(id, version)` 的 SHA 与种子源一致。已冻结的历史评审仍能按原 SHA 读到用户行或全局行。`tests/workplace-catalog.test.mjs` 增加：全局回退、SHA 篡改拒绝、跨租户隔离。 |
+| 验收 | 新激活的白名单用户第一次打开 `/workplace`，不经人工发布即可看到注册表中的默认包（当前 99）。同一 `(id, version)` 的 SHA 与种子源一致。用户私有 id 不会被更新的全局版本盖住；带 version 的读取不漂到新版本。已冻结的历史评审仍能按原 SHA 读到用户行或全局行。`tests/workplace-catalog.test.mjs` 增加：全局回退、私有 id 优先、SHA 篡改拒绝、跨租户隔离、SHA 撞车算失败。 |
 | 回滚 | `BANDROOM_GLOBAL_CATALOG=0` 时只读用户行。全局表是新表，可保留。 |
 | 工作量 | B1 2.5 人日；B2 2 人日【推断】。 |

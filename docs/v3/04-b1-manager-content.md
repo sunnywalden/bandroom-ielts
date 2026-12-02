@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS workplace_profile (
   user_id TEXT PRIMARY KEY,
   role_lens TEXT,            -- 现有透镜，外加 engineering-manager、job-seeker
   start_level TEXT,          -- starter|foundation|working|advanced（小测推荐，不是能力声明）
-  zh_mode TEXT NOT NULL DEFAULT 'all',      -- all|tap|off
+  zh_mode TEXT,                         -- NULL 表示沿用今天的默认 en；引导流程再写成 all|tap|off
   playback_rate REAL NOT NULL DEFAULT 1.0,
   weekly_minutes INTEGER,
   target_date TEXT,

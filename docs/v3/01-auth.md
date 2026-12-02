@@ -34,8 +34,9 @@
 | 没有 DB 绑定 | `resolveTenant` 开头 `!db` 返回 null | `backend_unavailable` | 503 |
 | D1 抛错 | 【代码核实】`resolveTenant` 内部没有把查询异常收成 null。异常冒泡到 `resolveAuthContext` 的 catch，变成 `anonymous()`。Owner 邮箱路径里的 seed `INSERT` 有自己的 catch，失败仍返回 owner | `backend_unavailable` | 503 |
 | `headers()` 抛错 | `getAuthContext` catch → `anonymous()` | `backend_unavailable` | 503 或 401；实现时与「没有断言」区分开 |
+| 同一邮箱已有别的 `(iss, sub)` | 今天会在邮箱唯一约束上抛错，再被 catch 成匿名【代码】`resolveTenant` 的 `ON CONFLICT` 只覆盖 `(idp_iss, idp_sub)` | `identity_conflict` | 403。不改绑、不新建 |
 
-同一邮箱、不同 `(iss, sub)`（例如 OTP 与 Google）今天会尝试再插一行。`ON CONFLICT` 只覆盖 `(idp_iss, idp_sub)`，邮箱唯一约束冲突会抛错，然后被上面的 catch 吞成匿名。【推断：需要用 Access 实际的 sub 行为验证】A3 的加固项：若 `(iss, sub)` 没有行，但已有同邮箱的 active 行，则关联，不新建。
+同一邮箱、不同 `(iss, sub)`（例如 OTP 与 Google）不允许自动并成一个租户。管理员如果确认是同一个人，用单独的、带审计的绑定操作处理；P0 没有这个操作。
 
 ## A1 不改代码的分诊
 
@@ -62,9 +63,21 @@
 
 - 只信任 Access 注入的 `Cf-Access-Jwt-Assertion`，沿用现有 JWKS 验签与 aud、iss 校验【代码】。不增加读取 `CF_Authorization` cookie 的第二条信任路径。
 - 新增 `resolveAuthDetailed()`，返回 `{ context, reason }`。`getAuthContext()` 保持原签名，内部调用它，避免先改完所有调用点。
-- 判定顺序：所有者邮箱 → `access_allowlist` 精确邮箱（立即 `active`，并 `grantEntitlement(db, userId, "workplace", "system:allowlist")`）→ 现有域名白名单（仍为 `pending`）→ `not_allowed`。Access 策略是外层门，应用白名单是第二层。
-- 日志只写 reason 和邮箱哈希前 8 位，不写邮箱明文。开通动作沿用 `logAdminAudit`【代码】`lib/admin.ts`。
-- 管理员默认看不到学习者内容；跨租户内容要走 break-glass。【代码】`lib/route-guard.ts` 第 76–78 行附近的注释。
+- 身份键仍然只是 `(iss, sub)`。【代码】`lib/tenant-identity.ts` 开头写明邮箱可变，不能用来认人。白名单用邮箱决定「能不能新建或把 pending 升为 active」，**不能**把一枚新的 `(iss, sub)` 绑到已有行上。邮箱对上了、`(iss, sub)` 对不上：不写库，reason 为 `identity_conflict`（403）。这否决了原稿里的「同邮箱则关联」加固项。
+- 判定在验签通过之后进行，顺序固定：
+  1. 服务身份（runner / coach 的 `common_name`）与所有者邮箱路径保持今天的行为，不读白名单。
+  2. 按 `(iss, sub)` 读 `users`。已有 `revoked` 或 `suspended`：直接拒绝（`suspended`），白名单不能改状态、不能清掉墓碑。`revokeUser` 会把邮箱列空，但 `(iss, sub)` 还在【代码】`lib/admin.ts`。
+  3. 已有 `pending`：邮箱在未过期的白名单里则升为 `active` 并只授予 `workplace`；否则 `pending_approval`。
+  4. 已有 `active`：照常进入。从白名单删掉邮箱**不会**自动暂停；暂停仍走现有 `suspendUser`（会抬 revocation epoch 并作废 PAT）。
+  5. 没有行：邮箱在未过期白名单里则插入 `active`（见下方角色规则）；否则走今天的域名策略（非管理员为 `pending`，域外为 `not_allowed`）。
+- 自动开通只调用 `grantEntitlement(..., "workplace", ...)`。不授予 `detector_self_listen` 或 `contrast_tts`。这两项是 NC 许可与商业语音的门，代码注释要求对非 owner 默认拒绝【代码】`lib/entitlement.ts`。`features_json` 在 P0 只作记录，开通逻辑不读它。
+- 不写同意。Owner 路径会顺带种子 `voice-processing-v1`【代码】`lib/auth-adapter.ts`。白名单用户没有这段种子，第一次录音仍走 `consent_required`。
+- 邮箱比较只用现有 `normalizeEmail`（trim + 小写）。不做 Gmail 点号折叠，避免把两个邮箱合成一个租户。
+- `expires_at` 到期只阻止「新建」和「pending → active」。已经 active 的用户不因到期被暂停。
+- 日志写 reason。若配置了 `BANDROOM_LOG_PEPPER`，再写 HMAC-SHA256(pepper, 规范化邮箱) 的前 8 个十六进制字符；没配 pepper 就只写 reason。不用无盐哈希，避免两个已知邮箱被日志反查。开通动作沿用 `logAdminAudit`【代码】`lib/admin.ts`。
+- 管理员默认看不到学习者内容；跨租户内容要走 break-glass。【代码】`lib/route-guard.ts` 第 76–78 行。本方案不改 break-glass 的签发权限（今天 admin 也能签）。因此白名单的 `role=admin` 只有 `scope=owner` 能写；admin 只能增删 `learner`。`created_by` 取当前会话的 user id，不接受请求体里的值。
+- `POST /api/admin/allowlist` 与现有管理写接口一样先过 `crossOrigin`。
+- 新行为的开关默认关：`BANDROOM_AUTH_REASON=0`、`BANDROOM_ALLOWLIST_PROVISION=0`。上线顺序是先部署暗开关，做完 A1，写好白名单，种子成功之后再打开。PAT 与 loopback mock 不触发白名单。
 
 ### 数据模型
 
@@ -74,7 +87,7 @@
 CREATE TABLE IF NOT EXISTS access_allowlist (
   email_normalized TEXT PRIMARY KEY,
   role             TEXT NOT NULL DEFAULT 'learner',      -- learner | admin
-  features_json    TEXT NOT NULL DEFAULT '["workplace"]',
+  features_json    TEXT NOT NULL DEFAULT '["workplace"]', -- P0 不解释此列，开通只授予 workplace
   note             TEXT,
   created_by       TEXT NOT NULL,                         -- admin user_id 或 'system'
   created_at       INTEGER NOT NULL,
@@ -84,10 +97,10 @@ CREATE TABLE IF NOT EXISTS access_allowlist (
 
 | 接口 / 模块 | 变更 | 说明 |
 |---|---|---|
-| `GET /api/session`（新增） | `{ state, reason, user: { emailMasked, role }, entitlements, consent, catalogCount, expiresAt }` | AuthGate 的数据源。匿名也返回 `state=unauthenticated`，而不是 401 |
-| `lib/route-guard.ts` | 401 只留给 `no_assertion` 与 `jwt_invalid`；`not_allowed` / `pending_approval` / `suspended` 改为 403 并带稳定 error 码 | 旧客户端把 403 `workplace_not_entitled` 画成锁定卡，该码保持不变 |
-| `POST /api/admin/allowlist`（新增） | 增删白名单邮箱，写审计 | `requireAdminScope({ write: true })` |
-| `lib/entitlement.ts` | 首次开通时授予 `workplace` | `grantEntitlement` 已存在，可审计、可撤销 |
+| `GET /api/session`（新增） | 已认证：`{ state, reason, user: { emailMasked, role }, entitlements, consent, expiresAt }`。未持有有效用户时：`{ state, reason }`，不带目录条数、权益和邮箱 | AuthGate 的数据源。沿用 `json()` 的 `Cache-Control: private, no-store`【代码】`app/api/shared.ts`。未登录响应不泄露「这个邮箱在不在白名单」以外的信息；reason 本身是给持有该 JWT 的浏览器看的 |
+| `lib/route-guard.ts` | 401 只留给 `no_assertion` 与 `jwt_invalid`；`not_allowed` / `pending_approval` / `suspended` / `identity_conflict` 为 403 并带稳定 error 码；配置与 D1 故障为 503 | 旧客户端把**任意** 403 当成别的意思，必须按 error 码分支，见下方 |
+| `POST /api/admin/allowlist`（新增） | 增删白名单邮箱，写审计 | `requireAdminScope({ write: true })` + `crossOrigin`。learner 行可由 admin 写；`role=admin` 仅 owner |
+| `lib/entitlement.ts` | 白名单升为 active，以及现有 `approveUser`，都只授予 `workplace` | `approveUser` 今天只改 status，不授予权益【代码】。不补上的话，人工批准的用户会落到锁定卡。不授予检测器与对比 TTS |
 | `app/api/admin/users` | 保留 approve / suspend / revoke | 【代码】只有 API，`app/` 下没有管理界面。只读 `/admin` 可以后做，不阻塞 P0 |
 
 ## 会话过期与 401 的前端
@@ -95,7 +108,7 @@ CREATE TABLE IF NOT EXISTS access_allowlist (
 | 场景 | 现在 | 目标 |
 |---|---|---|
 | Access 会话过期，页面在后台放了一晚 | 雅思壳的 coach 读取传了 `redirect: "manual"`（`app/studio.tsx` 约第 72 行），能看见 `opaqueredirect`。职场页的 `requestJSON`（`app/request-json.ts`）默认跟随重定向，目录请求没有 `redirect: "manual"`。【代码核实】跨域 302 更可能让 fetch 失败，而不是稳定得到 `sign_in_required` | 统一 `redirect: "manual"`，`opaqueredirect` 视为 `session_expired`。按钮做整页导航，让边缘重新登录，并带回当前路径。未提交草稿继续靠 `app/use-draft.ts`【代码：文件存在】 |
-| Access 有效，应用不认人 | 雅思壳死循环卡片；职场页是原始错误码 + 空目录 | 显示具体原因：未开通 / 待批准 / 配置错误。提供「用其他邮箱登录」（指向 `/cdn-cgi/access/logout`【待核实】）和「联系管理员」，并显示脱敏邮箱 |
+| Access 有效，应用不认人 | 雅思壳死循环卡片；职场页是原始错误码 + 空目录。`app/studio.tsx` 第 61 行把 **任意** 401、403 和 `opaqueredirect` 都当成要重新登录。`/workplace` 第 352 行把 **任意** 403 画成 entitlement 锁定卡 | 按 error 码分支：`not_allowed` / `pending_approval` / `suspended` / `identity_conflict` 各有中文，不走「登录已过期」，也不走「尚未开通 entitlement」。`workplace_not_entitled` 仍是锁定卡。登录回跳只接受站内相对路径（以 `/` 开头、第二字符不是 `/`、不含反斜杠），拒绝绝对 URL。提供「用其他邮箱登录」（指向 `/cdn-cgi/access/logout`【待核实】）和「联系管理员」，并显示脱敏邮箱。学习者可见文案不写个人姓名 |
 | 401 出现在 `/workplace` | 错误框与空目录并列 | AuthGate 先于目录渲染；未认证时不发目录请求 |
 | 会话即将过期 | 无提示 | 用 `/api/session` 的 `expiresAt`，过期前 5 分钟提示保存录音与草稿 |
 
@@ -103,6 +116,6 @@ CREATE TABLE IF NOT EXISTS access_allowlist (
 
 | 项 | 内容 |
 |---|---|
-| 验收 | 1. 上表每种学习者可见 reason 在 `tests/auth-adapter.test.mjs` 有用例。2. 白名单内邮箱首次登录：`/api/session` 为 ok，`/workplace` 不需要人工批准或逐包发布就能进入（与 B1/B2 一起验收目录非空）。3. 白名单外邮箱看到「该邮箱未开通」，界面没有原始错误码，也没有 `publish_scenario`。4. 会话过期后点按钮，登录完成回到原路径。5. 每次失败日志有一条 reason，没有邮箱明文。 |
-| 回滚 | 开关 `BANDROOM_AUTH_REASON` 回到「失败即匿名」的旧响应；Worker 回滚方式见 [`docs/wiki/Deployment.md`](../wiki/Deployment.md)。`access_allowlist` 是新表，旧版本可以留着不读。 |
-| 工作量 | A1 0.5 人日；A2 1.5；A3 2；A4 2。合计约 6 人日【推断】。 |
+| 验收 | 1. 上表每种学习者可见 reason 在 `tests/auth-adapter.test.mjs` 有用例，包括 `identity_conflict`、白名单不覆盖 suspended/revoked、过期白名单不升 pending、开通不写 consent、不开检测器权益。2. 白名单内新邮箱首次登录：`/api/session` 为 ok，且拥有 workplace。3. 白名单外邮箱看到「该邮箱未开通」。4. 回跳参数被拒绝时落在 `/`，不离开本站。5. 日志有 reason；没有邮箱明文；没有无盐哈希。6. 雅思壳不再把 `not_allowed` 的 403 画成登录卡；职场页不再把该 403 画成 entitlement 锁定卡。 |
+| 回滚 | `BANDROOM_AUTH_REASON=0` 恢复「失败即匿名、统一 401」。`BANDROOM_ALLOWLIST_PROVISION=0` 停止自动开通与自动批准，已写成 active 的行不回改。两张新表可留。Worker 回滚见 [`docs/wiki/Deployment.md`](../wiki/Deployment.md)。 |
+| 工作量 | A1 0.5 人日；A2 2；A3 2.5；A4 2.5。合计约 7.5 人日【推断】。多出来的时间是状态机测试和前端按 error 码分支，不是新的产品面。 |
