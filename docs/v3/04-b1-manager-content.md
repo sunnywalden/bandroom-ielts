@@ -1,4 +1,4 @@
-# P1-4 起步级、管理角色与新加坡求职
+# P1-4 起步级、管理角色与海外求职
 
 - 状态：设计 · 2026-12-02 · 基线 `4ec5f83`
 - 任务：D1 D2 D3
@@ -22,12 +22,12 @@
 |---|---|---|---|
 | starter | 沿用 standup、async-message、weekly-sync、retro | 30 秒站会更新（含句型框架）；邮件里确认时间；请求延期并说明原因 | 8 |
 | 管理（`engineering-manager`） | 协作面 `one-on-one`、`performance-conversation`、`stakeholder-update` | 1:1 开场与期望对齐；建设性反馈；对方反驳时如何回应；向非技术高管做 3 句进展汇报 | 8 |
-| 新加坡求职 | `interview-recruiter-screen`、`interview-behavioral`、`interview-technical-explain`、`offer-negotiation`、`self-intro` | 60 秒自我介绍；STAR 讲冲突与失败；用英文解释一次技术决策；询问面试官的问题；薪资期望 | 10 |
+| 海外求职（示例市场：新加坡） | `interview-recruiter-screen`、`interview-behavioral`、`interview-technical-explain`、`offer-negotiation`、`self-intro` | 60 秒自我介绍；STAR 讲冲突与失败；用英文解释一次技术决策；询问面试官的问题；薪资期望的表达 | 10 |
 | 求职写作 | `resume-bullet`、`cover-note`、`linkedin-summary`、`follow-up-email` | 把一条经历改写成结果导向的简历要点；致招聘方的简短说明；面试后感谢邮件 | 6 个任务 |
-| 新加坡职场语境（标签 `sg`） | 不新增协作面；场景可选 `tags` | 多时区站会；听懂常见口音与本地口语（仅听力理解）；邮件与 Slack 的礼貌度 | 穿插在上述包里 |
+| 海外职场语境（标签 `sg`，示例：新加坡） | 不新增协作面；场景可选 `tags` | 多时区站会；听懂常见口音与本地口语（仅听力理解）；邮件与 Slack 的礼貌度 | 穿插在上述包里 |
 
 - `ROLE_LENSES`、`SURFACES`、`WRITING_GENRES` 都是只增不减。`scenario.ts` 对难度写了 “additive only”；角色透镜的注释同样要求不要删除已发布值。【代码】`tags` 做成可选字段，旧场景 SHA 不变。
-- 新加坡的具体政策与薪资数字不放进场景。场景只练表达。Decided（2026-12-02，by owner，决策 4）：不在本方案里指定审校人；没有审校记录就不发布，包括涉及本地惯例的句子。
+- 当地政策与薪资数字不放进场景。场景只练表达。Decided（2026-12-02，by owner，决策 4）：不在本方案里指定审校人；没有审校记录就不发布，包括涉及本地惯例的句子。
 - 每周 8–10 小时的时间预算里，建议 Bandroom 占 2–3 小时，其余给通用英语与雅思基础。时间看板见 [05-devops-rehearsal-ielts.md](05-devops-rehearsal-ielts.md) 的 E3。
 
 ## 数据模型与接口

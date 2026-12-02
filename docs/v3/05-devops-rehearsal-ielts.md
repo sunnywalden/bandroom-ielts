@@ -40,7 +40,7 @@ export const targets = { Listening: 8.5, Reading: 9, Writing: 8.5, Speaking: 7.5
 export const overallTarget = 8.5
 ```
 
-【代码】`app/goals.ts`。引用方：`app/reports.tsx`、`app/studio.tsx`、`lib/coach.ts`。【代码核实】没有其他 ts/tsx 从该模块取目标分。缺行时回落到这组数字，避免改写已有展示。使用者各自把自己的目标写进行里（例如 a personal overall target，或各科 6.0、日期在 以后）。这些具体数字是产品默认建议，不是代码现状。
+【代码】`app/goals.ts`。引用方：`app/reports.tsx`、`app/studio.tsx`、`lib/coach.ts`。【代码核实】没有其他 ts/tsx 从该模块取目标分。缺行时回落到这组常量，避免改写已有展示。每人把自己的目标写进行里；文档不记录某个人的目标分或考试日期。
 
 - 只做引导，不做折算。职场口语之后可以提示「结构练习同样适用于雅思口语 Part 2/3」，并链到对应练习，不传递分数。
 - 时间看板：本周雅思与职场各花了多少分钟（只读汇总）。

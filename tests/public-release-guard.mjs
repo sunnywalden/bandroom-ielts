@@ -19,11 +19,15 @@ function* walk(dir){
 }
 test('product source carries no personal identity or real seeded records', ()=>{
   const offenders = [];
-  for(const base of ['app','lib','runner','analysis']){
+  for(const base of ['app','lib','runner','analysis','docs']){
     for(const p of walk(join(ROOT, base))){
       const text = readFileSync(p, 'utf8');
       for(const m of MARKERS) if(text.includes(m)) offenders.push(`${p}: ${m}`);
     }
+  }
+  for(const rel of ['README.md','AGENTS.md']){
+    const text = readFileSync(join(ROOT, rel), 'utf8');
+    for(const m of MARKERS) if(text.includes(m)) offenders.push(`${rel}: ${m}`);
   }
   assert.deepEqual(offenders, [], 'personal markers must not appear in tracked source');
 });

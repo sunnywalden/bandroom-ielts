@@ -36,7 +36,7 @@
 3. `context.user` 为空，是因为 `resolveAuthContext` 把「没有 `Cf-Access-Jwt-Assertion`」以及 `accessJwtContext` / `resolveIdentity` / `resolveTenant` 的全部分支失败，都收成 `anonymous()`，且 **没有任何失败日志**。【代码】`lib/auth-adapter.ts`。
 4. 职场 entitlement 不是这一屏的原因。未授权走的是 403 `workplace_not_entitled`，页面会换成锁定卡并直接 return，不会再画空目录。【代码】`lib/workplace/entitlement.ts`、`app/workplace/page.tsx` 第 352、949–955 行。非 owner 在没有显式 grant 时默认拒绝。【代码】`lib/entitlement.ts` `hasEntitlement`。所以身份一旦被放行，下一块屏是锁定卡，除非开通时同时 `grantEntitlement(..., "workplace")`。
 5. 雅思壳上的「登录学习空间」是 `<a className="primary" href="/">`。【代码】`app/studio.tsx` 第 314–320 行。Access 会话仍有效时，这次导航不会重新发起登录，Worker 会再次解析同一枚 JWT，再次变成匿名，卡片原样回来。按钮文案写「会话已过期时会先跳转登录页」，只在 Access 会话真的失效时成立。
-6. 2026-12-01 的 owner 浏览器验收在 `https://<worker>.workers.dev` 上看到了 99 张场景卡，说明 **当天、该主机、owner 身份** 的 Access JWT 验签与目录读取是通的。【文档】`docs/v2/UX-PHASE-C-ACCEPTANCE.md`。Owner 路径只比对 `BANDROOM_OWNER_EMAIL`，不走域名白名单，也不要求 D1 里已有 `active` 行（写 users 行失败仍返回 owner）。【代码】`resolveIdentity`。
+6. 2026-12-01 的 owner 浏览器验收在当时的 `workers.dev` 主机上看到了 99 张场景卡，说明 **当天、该主机、owner 身份** 的 Access JWT 验签与目录读取是通的。【文档】`docs/v2/UX-PHASE-C-ACCEPTANCE.md`。Owner 路径只比对 `BANDROOM_OWNER_EMAIL`，不走域名白名单，也不要求 D1 里已有 `active` 行（写 users 行失败仍返回 owner）。【代码】`resolveIdentity`。具体主机名不写入仓库。
 
 **最可能的原因：** 在 owner 的 Access JWT 路径仍然有效的前提下，第二位使用者的登录邮箱不是 `BANDROOM_OWNER_EMAIL`。`resolveTenant` 要么因域名不在 `BANDROOM_ALLOWED_EMAIL_DOMAINS` 且不在管理员名单里直接返回 null，要么为允许域名插入 `status='pending'` 的行，随后 `resolveIdentity` 因 `status !== "active"` 返回 null。两条都会变成同一个 401 `sign_in_required`。AUD / 团队域名配错仍可能，但更弱：它会让 **同一 Worker 上的 owner** 一起验签失败，与 12 月 1 日验收不符，除非生产配置在那之后改过，或第二位使用者打到了另一个主机。这一点必须用 [A1 分诊](01-auth.md) 确认，不能靠这段判断直接改生产配置。【推断】
 
@@ -76,14 +76,14 @@
 | [01-auth.md](01-auth.md) | P0 登录与身份：原因码、白名单开通、AuthGate |
 | [02-content-provisioning.md](02-content-provisioning.md) | P0 全局只读场景库、种子、空态 |
 | [03-review-pipeline.md](03-review-pipeline.md) | P0 评审状态可见，P1 云端执行器 |
-| [04-b1-manager-content.md](04-b1-manager-content.md) | P1 starter、中文脚手架、管理角色、新加坡求职 |
+| [04-b1-manager-content.md](04-b1-manager-content.md) | P1 starter、中文脚手架、管理角色、海外求职 |
 | [05-devops-rehearsal-ielts.md](05-devops-rehearsal-ielts.md) | P1 DevOps/AI 包、会前排练、每用户雅思目标 |
 | [06-ui-ux.md](06-ui-ux.md) | P1/P2 信息架构、移动端、文案与错误态 |
 | [07-access-privacy-observability.md](07-access-privacy-observability.md) | P2 大陆访问、同意 v2、可观测与测试矩阵 |
 | [USER-NEEDS.md](USER-NEEDS.md) | 职场轨道的使用者、要完成的事、Must/Should/Could |
 | [BACKLOG.md](BACKLOG.md) | P0/P1/P2 任务单：验收、模块、依赖、估算 |
 | [VERIFICATION.md](VERIFICATION.md) | 13 项验证清单 |
-| [OPEN-DECISIONS.md](OPEN-DECISIONS.md) | 九项产品选择，均已于 2026-12-02 由 owner 定为安全默认 |
+| [OPEN-DECISIONS.md](OPEN-DECISIONS.md) | 九项产品选择，均已于 2026-12-02 由产品负责人定为安全默认 |
 | [REVIEW.md](REVIEW.md) | 设计自审与闭环。每条发现都已改入正文，或写明不改的理由 |
 
 ## 分阶段路线图
@@ -98,7 +98,7 @@
 | 3 | 内容与壳 | 管理/求职内容与路由化体验 | D2、D3、E1、E2、F1、G2 | 管理、求职与 DevOps/AI 包已写完；有审校记录才发布，否则保持不可见；会前排练可用；路由化完成；同意 v2 上线 |
 | 4 | 稳定 | 移动端、路径、观测。入口保持现状 | F2、F3、G3 | 360px 宽走完录音闭环；PWA 可安装；SLO 事件可检索。不改域名，不做应用内登录 |
 
-owner 的入职排练（E 类）排在求职包（D3）前面。求职内容要在 稍后之前完成一轮验收，顺序上可以放在阶段 3。
+入职排练（E 类）排在求职包（D3）前面。求职内容可以放在阶段 3。
 
 ## 工作项一览
 
@@ -116,7 +116,7 @@ owner 的入职排练（E 类）排在求职包（D3）前面。求职内容要�
 | C2 | P1 | 云端评审执行器（Queue + ASR + LLM），支持 hybrid | 7–9 | C1 |
 | D1 | P1 | starter 级别、中文脚手架持久化、现有倍速写入档案 | 4 | B2 |
 | D2 | P1 | engineering-manager 透镜与 1:1 / 绩效 / 汇报包 | 6–8 | D1 |
-| D3 | P1 | 新加坡求职轨道 | 8–10 | D1 |
+| D3 | P1 | 海外（如新加坡）求职轨道 | 8–10 | D1 |
 | E1 | P1 | DevOps / AI 团队场景包与值班交接 | 4–6 | B2 |
 | E2 | P1 | 会前 5 分钟排练：由要点生成开场稿 | 3–4 | C2 |
 | E3 | P1 | 每用户雅思目标，替换写死的 `goals.ts` | 2.5 | A3 |

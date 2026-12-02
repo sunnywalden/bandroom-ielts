@@ -26,4 +26,4 @@ Product design is versioned in the repository, not as separate wiki pages:
 
 1. **Honesty over confidence.** The coach only asserts what it can measure; phoneme assertions stay off until per-category evidence gates pass.
 2. **Per-user isolation.** Learner data lives in D1/R2, keyed by a stable `userId`; nothing is seeded from source.
-3. **No personal data in the repo.** The foundation phase is synthetic sample data; credentials and operator identifiers are never committed.
+3. **No personal data in the repo.** The foundation phase is synthetic sample data; credentials and operator identifiers are never committed. Docs use personas, not real names, employers, family, relocation plans, or personal exam targets. See `AGENTS.md`.

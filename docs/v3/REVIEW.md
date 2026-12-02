@@ -128,7 +128,7 @@ C2 的 7–9 人日把「提示词移植」算进去了，没有把「Worker 里
 
 ### F19 · Low · Resolved
 
-空态文案「请联系 owner」会把操作者姓名写进学习者界面。
+空态文案若写操作者真名，会把姓名放进学习者界面。
 
 处置：界面写「联系管理员」。文档仍可以用名字指操作者。见 [02-content-provisioning.md](02-content-provisioning.md)、任务 B2。
 
@@ -164,7 +164,7 @@ JWT 的 `exp` / `nbf` 没有时钟偏移。现有实现是严格比较【代码�
 
 ## 产品选择
 
-2026-12-02 owner 把 [OPEN-DECISIONS.md](OPEN-DECISIONS.md) 的九项全部定为当时的安全默认。其中先前标成可推翻的三项现在也已关闭：
+2026-12-02 产品负责人把 [OPEN-DECISIONS.md](OPEN-DECISIONS.md) 的九项全部定为当时的安全默认。其中先前标成可推翻的三项现在也已关闭：
 
 - 决策 2：音频探针失败后，口语留在本机 runner，不立项转码。
 - 决策 3：换登录方式停在 `identity_conflict`。P0 没有绑定操作。
