@@ -16,6 +16,11 @@ This wiki documents the public project: architecture, data model, the MCP tool s
 - [Quality Gates](Quality-Gates) — G1–G5 definitions and current status.
 - [Roadmap](Roadmap) — T2 evidence accumulation and independent G1/G5 projects.
 
+Product design is versioned in the repository, not as separate wiki pages:
+
+- `docs/v2/` — workplace-track PRD, system design, and delivery records.
+- [`docs/v3/README.md`](../v3/README.md) — 2026-12-02 fix and optimization plan (P0/P1/P2) with a backlog, verification checklist, and open decisions. Documentation only.
+
 ## Principles
 
 1. **Honesty over confidence.** The coach only asserts what it can measure; phoneme assertions stay off until per-category evidence gates pass.
