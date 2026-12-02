@@ -20,6 +20,7 @@ Product design is versioned in the repository, not as separate wiki pages:
 
 - `docs/v2/` — workplace-track PRD, system design, and delivery records.
 - [`docs/v3/README.md`](../v3/README.md) — 2026-12-02 fix and optimization plan (P0/P1/P2) with a backlog, verification checklist, and open decisions. Documentation only.
+- [`docs/v3/USER-NEEDS.md`](../v3/USER-NEEDS.md) — who the workplace track is for and which needs are Must, Should, or Could. Read this before changing that track.
 
 ## Principles
 
