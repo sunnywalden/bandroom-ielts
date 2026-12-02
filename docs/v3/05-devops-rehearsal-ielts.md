@@ -5,7 +5,7 @@
 
 ## DevOps / AI 团队场景（E1）
 
-`devops` 透镜已有 15 包。【代码核实】下表是在现有协作面上补 AI 团队语境，约 8 包。`lib/workplace/content/` 中没有 LLM、GPU、inference 这几类词。【代码核实】
+`devops` 透镜已有 15 包。【代码核实】下表是在现有协作面上补 AI 团队语境，约 8 包。`lib/workplace/content/` 中没有 LLM、GPU、inference 这几类词。【代码核实】Decided（2026-12-02，by owner，决策 4）：这些包没有审校记录就不得发布。
 
 | 包 | 协作面 | 要练的那句话 |
 |---|---|---|

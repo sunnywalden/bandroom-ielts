@@ -52,7 +52,7 @@
 |---|---|
 | 身份失败「9 种路径」 | 作为给学习者看的原因码分类可以用。源码里的 `return null` 多于 9 处，外加 `resolveAuthContext` 与 `getAuthContext` 的 `catch`。D1 查询抛错不是在 `resolveTenant` 里被 catch，而是冒泡到 `resolveAuthContext` 后变成匿名。另有：runner/coach 的 `common_name` 匹配但没配 `BANDROOM_OWNER_USER_ID`；claims 没有 email；`iss`/`sub` 为空。详见 [01-auth.md](01-auth.md) |
 | `scripts/tenant-db-allowlist.mjs` 是「表白名单」 | 该文件是 **允许 `import { getDb }` 的源文件清单**。必须带 `user_id` 谓词的表在 `lib/tenant-db.ts` 的 `TENANT_TABLES`（含 `workplace_scenarios`）。全局表应留在 `TENANT_TABLES` 之外；读取它的模块若使用无租户 `getDb()`，才把 **那个文件** 加进 allowlist。见 [02-content-provisioning.md](02-content-provisioning.md) |
-| 播放「只有 ▶」；中英并列常显 | 会议视图已有 `PLAY_RATES = [0.85, 1, 1.15]`，字幕模式已有 `blind` / `en` / `both`，默认是 `en`，且只存在组件 state 里，没有按用户持久化。【代码】`app/workplace/page.tsx` 第 84–85、238、1632–1642 行。验收记录也写了 0.85×/1×/1.15× 与盲听/中英对照。【文档】`UX-PHASE-C-ACCEPTANCE.md`。D1 是在此之上加 0.8×（若仍需要）、持久化、以及 starter 默认全显中文 |
+| 播放「只有 ▶」；中英并列常显 | 会议视图已有 `PLAY_RATES = [0.85, 1, 1.15]`，字幕模式已有 `blind` / `en` / `both`，默认是 `en`，且只存在组件 state 里，没有按用户持久化。【代码】`app/workplace/page.tsx` 第 84–85、238、1632–1642 行。验收记录也写了 0.85×/1×/1.15× 与盲听/中英对照。【文档】`UX-PHASE-C-ACCEPTANCE.md`。D1 只持久化现有三档，不增加 0.8×（决策 9），并把 starter 的中文默认写成全显 |
 | 职场页登录卡标题是 IELTS STUDY STUDIO | 这行眉题在雅思壳的登录卡上：`app/studio.tsx` 第 315 行 `Bandroom · IELTS Study Studio`。`/workplace` 自己的 401 不渲染这张卡，只显示原始错误码和空目录；403 才是「职场英语轨道」锁定卡 |
 | `feedback-view.ts` 缺第六、七节会导致解析失败【待核实】 | 已核实：不会抛错。`structured` 由第一节至第五节或成功标准匹配决定，第六、七节缺失只是空的自听/披露。云端转写档可以不写声学节，但要加测试把这个宽容行为固定住。见 [03-review-pipeline.md](03-review-pipeline.md) |
 | 迁移固定为 `drizzle/0018` 与 `0019` | 当前最新迁移是 `drizzle/0017_workplace_catalog.sql`。`docs/v2/IMPLEMENTATION-PLAN.md` 曾把 0018 预留给尚未落地的对话状态机。实现时占用 **当时下一个未使用编号**，不要写死 |
@@ -80,20 +80,20 @@
 | [07-access-privacy-observability.md](07-access-privacy-observability.md) | P2 大陆访问、同意 v2、可观测与测试矩阵 |
 | [BACKLOG.md](BACKLOG.md) | P0/P1/P2 任务单：验收、模块、依赖、估算 |
 | [VERIFICATION.md](VERIFICATION.md) | 13 项验证清单 |
-| [OPEN-DECISIONS.md](OPEN-DECISIONS.md) | 待拍板事项 |
+| [OPEN-DECISIONS.md](OPEN-DECISIONS.md) | 九项产品选择，均已于 2026-12-02 由 owner 定为安全默认 |
 | [REVIEW.md](REVIEW.md) | 设计自审与闭环。每条发现都已改入正文，或写明不改的理由 |
 
 ## 分阶段路线图
 
-时间锚点是 2026-12-02。人日是熟悉这套代码的工程师的粗估【推断】，合计约 65–90 人日（含大陆迁移的不确定部分；评审后 A2/A3/A4 与 G2 各加了约 0.5–1 人日，仍落在这个区间），其中内容撰写约 18–24 人日。阶段是交付顺序，不是日历承诺。C2 的 7–9 人日不含音频转码；探针失败就停，不把转码算进这一档。
+时间锚点是 2026-12-02。人日是熟悉这套代码的工程师的粗估【推断】，合计约 65–90 人日，其中内容撰写约 18–24 人日。阶段是交付顺序，不是日历承诺。大陆迁移不在本方案内（决策 5）。C2 的 7–9 人日不含转码；探针失败则口语留在本机（决策 2）。
 
 | 阶段 | 顺序 | 目标 | 包含 | 出口条件 |
 |---|---|---|---|---|
 | 0 | 最先 | 知道为什么 401 | A1 | 写下 Access 邮箱、AUD、D1 租户状态三者的对应关系 |
 | 1 | 随后一批 | 两位使用者都能进来、看到内容、知道评审在不在 | A2 A3 A4 B1 B2 C1 | 白名单邮箱无需人工发布即可看到当时注册表里的每个默认包；学习者界面没有内部词；评审状态可见 |
-| 2 | 状态可见之后 | 评审可以不依赖本机；起步级可用 | C2、D1、E3、G1 实测 | 关闭本机 runner 后达到 [03](03-review-pipeline.md) 的时延预算；starter 与 zhMode 可用；大陆实测有结论 |
-| 3 | 内容与壳 | 管理/求职内容与路由化体验 | D2、D3、E1、E2、F1、G2 | 管理与求职包已发布；会前排练可用；路由化完成；同意 v2 上线 |
-| 4 | 稳定 | 移动端、路径、观测；视 G1 再做域名或应用内登录 | F2、F3、G3 | 360px 宽走完录音闭环；PWA 可安装；SLO 事件可检索 |
+| 2 | 状态可见之后 | 职场文字评审可以不依赖本机；起步级可用 | C2、D1、E3 | 职场文字达到 [03](03-review-pipeline.md) 的时延预算；口语仅在音频探针通过时走云端，否则留在本机；starter 与 zhMode 可用；雅思任务仍由本机 runner 完成 |
+| 3 | 内容与壳 | 管理/求职内容与路由化体验 | D2、D3、E1、E2、F1、G2 | 管理、求职与 DevOps/AI 包已写完；有审校记录才发布，否则保持不可见；会前排练可用；路由化完成；同意 v2 上线 |
+| 4 | 稳定 | 移动端、路径、观测。入口保持现状 | F2、F3、G3 | 360px 宽走完录音闭环；PWA 可安装；SLO 事件可检索。不改域名，不做应用内登录 |
 
 owner 的入职排练（E 类）排在求职包（D3）前面。求职内容要在 稍后之前完成一轮验收，顺序上可以放在阶段 3。
 
@@ -111,7 +111,7 @@ owner 的入职排练（E 类）排在求职包（D3）前面。求职内容要�
 | B2 | P0 | 种子发布 + 空态 / 首次引导 | 2 | B1 |
 | C1 | P0 | 职场页可见评审排队与执行器心跳 | 1.5 | 无 |
 | C2 | P1 | 云端评审执行器（Queue + ASR + LLM），支持 hybrid | 7–9 | C1 |
-| D1 | P1 | starter 级别、中文脚手架持久化、0.8× | 4 | B2 |
+| D1 | P1 | starter 级别、中文脚手架持久化、现有倍速写入档案 | 4 | B2 |
 | D2 | P1 | engineering-manager 透镜与 1:1 / 绩效 / 汇报包 | 6–8 | D1 |
 | D3 | P1 | 新加坡求职轨道 | 8–10 | D1 |
 | E1 | P1 | DevOps / AI 团队场景包与值班交接 | 4–6 | B2 |
@@ -120,7 +120,7 @@ owner 的入职排练（E 类）排在求职包（D3）前面。求职内容要�
 | F1 | P1 | 信息架构与 URL 路由化 | 5–6 | A4、B2 |
 | F2 | P2 | 移动端、录音条、PWA、离线句库 | 4–5 | F1 |
 | F3 | P2 | 路径图、间隔复习、按分钟的周计划 | 4–5 | F1、D1 |
-| G1 | P2 | 大陆可达性实测与决策门 | 1；迁移 0–8 | 无 |
+| G1 | — | 不改入口（决策 5，已决定） | 0 | 无 |
 | G2 | P2 | 隐私同意 v2、导出与删除自检 | 3–4 | A3 |
 | G3 | P2 | 可观测性与测试矩阵 | 3–4 | A2、C2 |
 

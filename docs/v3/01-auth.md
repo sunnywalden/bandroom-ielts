@@ -36,7 +36,7 @@
 | `headers()` 抛错 | `getAuthContext` catch → `anonymous()` | `backend_unavailable` | 503 或 401；实现时与「没有断言」区分开 |
 | 同一邮箱已有别的 `(iss, sub)` | 今天会在邮箱唯一约束上抛错，再被 catch 成匿名【代码】`resolveTenant` 的 `ON CONFLICT` 只覆盖 `(idp_iss, idp_sub)` | `identity_conflict` | 403。不改绑、不新建 |
 
-同一邮箱、不同 `(iss, sub)`（例如 OTP 与 Google）不允许自动并成一个租户。管理员如果确认是同一个人，用单独的、带审计的绑定操作处理；P0 没有这个操作。
+同一邮箱、不同 `(iss, sub)`（例如 OTP 与 Google）不允许自动并成一个租户。Decided（2026-12-02，by owner）：停在 `identity_conflict`，P0 不提供绑定操作。见 [OPEN-DECISIONS.md](OPEN-DECISIONS.md) 第 3 项。
 
 ## A1 不改代码的分诊
 
@@ -44,9 +44,9 @@
 2. 在已登录浏览器打开 `/cdn-cgi/access/get-identity`，看返回里的 email 与 aud，与 `BANDROOM_OWNER_EMAIL` 对比。该路径是 Access 的常见身份端点【待核实：以实际返回为准】。
 3. Access 应用的 Application Audience (AUD) Tag 与 Worker 的 `CF_ACCESS_APP_AUD` 一致；团队域名与 `CF_ACCESS_TEAM_DOMAIN` 一致。方案记录的团队域名是 `<access-team>.cloudflareaccess.com`，AUD 是 `<aud>`（登录跳转 URL 的 kid 与之相同）【你提供】。本次文档没有访问生产控制台，也没有把这两个值当成已复核的线上事实。核对时只比较是否一致，不要把密钥贴进工单。
 4. 查 D1：`SELECT email_normalized, role, status FROM users;`。已有行且 `pending` 时，现有管理 API 可以批准：`POST /api/admin/users/{id}`，body `{ "action": "approve" }`【代码】`app/api/admin/users/[id]/route.ts`。没有行则是域名白名单在插入前就拒绝了。
-5. `wrangler.own.jsonc` 样例打开了 `observability.enabled`【代码】。生产私有配置是否打开【待核实】。当前认证代码不写失败原因，这一步大概率看不到身份失败，这正是 A2 要补的。
+5. `wrangler.own.jsonc` 样例打开了 `observability.enabled`【代码】。Decided（2026-12-02，by owner，决策 8）：样例不等于生产。A1 可以记下线上是否打开日志，这是事实记录，不是未决选择。当前认证代码不写失败原因，这一步大概率看不到身份失败，这正是 A2 要补的。
 
-线上入口：交付报告使用 `<worker>.workers.dev`【文档】。样例 `wrangler.own.jsonc` 却是 `workers_dev: false` 加自定义域名。生产私有配置与样例不是同一份【文档】。
+线上入口：交付报告使用 `<worker>.workers.dev`【文档】。样例 `wrangler.own.jsonc` 却是 `workers_dev: false` 加自定义域名。生产私有配置与样例不是同一份【文档】。不据此改入口（决策 5、8）。
 
 ## A2–A4 目标流程
 
