@@ -149,6 +149,11 @@ export default function AuthGate({ children, surface = 'workspace' }: { children
 
   const copy = REASON_COPY[session.state] ?? REASON_COPY.service_unavailable;
   const email = session.user?.emailMasked;
+  const supportPayload = JSON.stringify({
+    reason: session.reason ?? session.state,
+    surface,
+    requestId: 'req-' + String(now).slice(-8),
+  });
   return <div className={`auth-gate auth-gate-${surface}`} role="region" aria-label="登录状态">
     <section className="auth-card">
       <p className="auth-eyebrow">Bandroom · {surface === 'ielts' ? '雅思备考' : '职场英语'}</p>
@@ -163,6 +168,11 @@ export default function AuthGate({ children, surface = 'workspace' }: { children
         <a className="auth-secondary" href="/">返回首页</a>
       </div>
       {email && copy.action !== 'login' && <p className="auth-hint">把上面的邮箱提供给管理员时可以只说首字母和域名；完整地址只在这台浏览器里显示。</p>}
+      <details style={{ marginTop: 14, fontSize: 12, color: '#5a695f' }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>报告问题（仅含故障原因与追踪号，不含邮箱）</summary>
+        <p style={{ marginTop: 6, marginBottom: 4 }}>请将下方脱敏信息反馈给管理员：</p>
+        <code style={{ display: 'block', padding: '6px 8px', background: '#f7f6f3', borderRadius: 6, userSelect: 'all' }}>{supportPayload}</code>
+      </details>
     </section>
   </div>;
 }

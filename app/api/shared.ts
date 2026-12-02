@@ -1,5 +1,12 @@
-export function json(value: unknown, status = 200) {
-  return Response.json(value, { status, headers: { "Cache-Control": "private, no-store" } });
+export function json(value: unknown, status = 200, requestId?: string) {
+  const reqId = requestId ?? crypto.randomUUID().slice(0, 12);
+  return Response.json(value, {
+    status,
+    headers: {
+      "Cache-Control": "private, no-store",
+      "X-Request-Id": reqId,
+    },
+  });
 }
 
 // MT-3 (S8.1): shared consent gate for voice upload/playback/derived processing.

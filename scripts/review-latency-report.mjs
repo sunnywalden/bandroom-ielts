@@ -124,9 +124,45 @@ function d1Rows(wrangler, config, database, sql) {
   return (Array.isArray(parsed) ? parsed : [parsed]).flatMap(entry => entry.results ?? []);
 }
 
+export const TEXT_P95_SLO_SECONDS = 30;
+export const SPOKEN_P95_SLO_SECONDS = 90;
+
+export function evaluateLatencySlo(rows, { minSamples = 20 } = {}) {
+  const readyByKind = {};
+  for (const row of rows) {
+    const kind = String(row.kind ?? "unknown");
+    const created = Number(row.created);
+    if (!Number.isFinite(created) || row.ready == null) continue;
+    const ms = Number(row.ready) - created;
+    if (ms >= 0) (readyByKind[kind] ??= []).push(ms);
+  }
+  const byKind = {};
+  const violations = [];
+  for (const [kind, values] of Object.entries(readyByKind)) {
+    const sorted = [...values].sort((a, b) => a - b);
+    const p95Seconds = sorted.length ? Math.round(percentile(sorted, 95) / 100) / 10 : null;
+    const sloSeconds = kind === "text" ? TEXT_P95_SLO_SECONDS : SPOKEN_P95_SLO_SECONDS;
+    const indicative = sorted.length < minSamples;
+    const exceeded = p95Seconds !== null && p95Seconds > sloSeconds;
+    const pass = indicative || !exceeded;
+    byKind[kind] = { readySamples: sorted.length, p95Seconds, sloSeconds, indicative, pass };
+    if (!pass) violations.push({ kind, readySamples: sorted.length, p95Seconds, sloSeconds });
+  }
+  return {
+    minSamples,
+    thresholdsSeconds: { textP95: TEXT_P95_SLO_SECONDS, spokenP95: SPOKEN_P95_SLO_SECONDS },
+    byKind,
+    violations,
+    ok: violations.length === 0,
+  };
+}
+
 function main() {
   const input = arg("--input");
   const anchorsInput = arg("--anchors-input");
+  const checkSlo = process.argv.includes("--check-slo");
+  const minSamplesRaw = Number(arg("--min-samples", "20"));
+  const minSamples = Number.isFinite(minSamplesRaw) && minSamplesRaw >= 1 ? Math.floor(minSamplesRaw) : 20;
   let rows;
   let anchorRows;
   if (input) {
@@ -136,7 +172,7 @@ function main() {
     const config = arg("--config");
     const database = arg("--database");
     if (!config || !database) {
-      console.error("usage: --config <wrangler.json> --database <name> [--since-hours 72] | --input rows.json [--anchors-input rows.json]");
+      console.error("usage: --config <wrangler.json> --database <name> [--since-hours 72] [--check-slo] | --input rows.json [--anchors-input rows.json]");
       process.exit(2);
     }
     const hours = Number(arg("--since-hours", "72"));
@@ -149,10 +185,14 @@ function main() {
     rows = d1Rows(wrangler, config, database, LATENCY_SQL.replace("?SINCE?", String(Math.floor(since))));
     anchorRows = d1Rows(wrangler, config, database, ANCHOR_SQL.replace("?SINCE_ISO?", new Date(since).toISOString()));
   }
+  const slo = evaluateLatencySlo(rows, { minSamples });
   console.log(JSON.stringify({
-    tasks: rows.length, latency: summarize(rows),
+    tasks: rows.length,
+    latency: summarize(rows),
+    slo,
     ...(anchorRows ? { writingAnchors: summarizeAnchors(anchorRows) } : {}),
   }, null, 2));
+  if (checkSlo && !slo.ok) process.exit(1);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

@@ -28,11 +28,21 @@ import FeedbackView, { type FeedbackItem } from './FeedbackView';
 import PhrasebookView from './PhrasebookView';
 import ProgressView from './ProgressView';
 import SettingsView from './SettingsView';
+import { ConsentDisclosurePanel } from './PrivacyConsentDialog';
+import {
+  cachePhrasebookOffline,
+  enqueuePendingAudio,
+  listPendingAudio,
+  readOfflinePhrasebook,
+  removePendingAudio,
+} from './offline-store';
 import {
   WORKPLACE_LEVEL_CHIPS,
   WORKPLACE_ROLE_CHIPS,
   WORKPLACE_SURFACE_ZH,
   currentIsoWeekKey,
+  isPhraseDue,
+  nextPhraseReviewFields,
   recommendWeeklyPack,
   summarizeWorkplaceProgress,
   type AsrFlagEntry,
@@ -281,6 +291,9 @@ export function WorkplaceInner({
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const turnPollRefs = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
   const disposedRef = useRef(false);
+  const [needsConsent, setNeedsConsent] = useState(false);
+  const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
+  const [offlineSyncMsg, setOfflineSyncMsg] = useState('');
 
   const [take, setTake] = useState<Blob | null>(null);
   const [recordingId, setRecordingId] = useState('');
@@ -456,11 +469,16 @@ export function WorkplaceInner({
 
     const serverPhrases = Array.isArray(wp?.phrasebook) ? wp!.phrasebook : [];
     const localPhrases = readJsonStorage<PhrasebookEntry[]>(PHRASEBOOK_STORAGE_KEY, []);
-    const mergedPhrases = [...serverPhrases, ...localPhrases].reduce<PhrasebookEntry[]>((acc, p) => {
+    const offlinePhrases = await readOfflinePhrasebook().catch(() => []);
+    const mergedPhrases = [...serverPhrases, ...localPhrases, ...offlinePhrases].reduce<PhrasebookEntry[]>((acc, p) => {
       if (!p?.id || acc.some(x => x.id === p.id)) return acc;
       return [...acc, p];
     }, []).slice(0, 80);
     setPhrasebook(mergedPhrases);
+    void cachePhrasebookOffline(mergedPhrases);
+    listPendingAudio(state.response.ok ? state.data.account : undefined)
+      .then(list => { if (!disposedRef.current) setPendingOfflineCount(list.length); })
+      .catch(() => {});
 
     const serverReadiness = Array.isArray(wp?.readiness) ? wp!.readiness : [];
     const localReadiness = readJsonStorage<ReadinessEntry[]>(READINESS_STORAGE_KEY, []);
@@ -652,11 +670,59 @@ export function WorkplaceInner({
   const uploadTake = useCallback((blob: Blob) => {
     if (!selected) return;
     const t = selected.tasks[taskIndex];
-    setRecordingId(''); setUploadError(''); setUploading(true);
-    uploadWorkplaceTake(blob, account, selected.id, (t?.kind === 'conversation' || t?.kind === 'meeting') ? convCursor : undefined)
+    setRecordingId(''); setUploadError(''); setUploading(true); setNeedsConsent(false);
+    const turnIdx = (t?.kind === 'conversation' || t?.kind === 'meeting') ? convCursor : undefined;
+    uploadWorkplaceTake(blob, account, selected.id, turnIdx)
       .then(id => { setRecordingId(id); setUploading(false); })
-      .catch(e => { setUploadError(e instanceof Error ? e.message : String(e)); setUploading(false); });
+      .catch(async e => {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg === 'consent_required') {
+          setNeedsConsent(true);
+          setUploadError('请先确认最新版语音数据处理条款，再上传本段录音。');
+          setUploading(false);
+          return;
+        }
+        const saved = await enqueuePendingAudio({
+          id: 'offline-' + crypto.randomUUID(),
+          account,
+          scenarioId: selected.id,
+          ...(turnIdx !== undefined ? { turnIndex: turnIdx } : {}),
+          blob,
+        }).catch(() => false);
+        if (saved) {
+          setPendingOfflineCount(n => n + 1);
+          setUploadError('当前网络不稳定或离线，录音已暂存到本机离线队列，联网后可一键重传。');
+        } else {
+          setUploadError(msg);
+        }
+        setUploading(false);
+      });
   }, [selected, taskIndex, convCursor, account]);
+
+  const flushOfflineAudio = useCallback(async () => {
+    if (!account) return;
+    const queued = await listPendingAudio(account).catch(() => []);
+    if (!queued.length) { setPendingOfflineCount(0); return; }
+    let uploaded = 0;
+    for (const item of queued) {
+      try {
+        const blob = new Blob([item.bytes], { type: item.mimeType || 'audio/webm' });
+        const recId = await uploadWorkplaceTake(blob, account, item.scenarioId, item.turnIndex);
+        await removePendingAudio(item.id);
+        uploaded += 1;
+        if (selected?.id === item.scenarioId && !recordingId) setRecordingId(recId);
+      } catch { /* stop on next failure */ break; }
+    }
+    const left = await listPendingAudio(account).catch(() => []);
+    setPendingOfflineCount(left.length);
+    if (uploaded > 0) setOfflineSyncMsg(`已自动补传 ${uploaded} 条离线暂存录音。`);
+  }, [account, selected, recordingId]);
+
+  useEffect(() => {
+    const onOnline = () => { void flushOfflineAudio(); };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [flushOfflineAudio]);
 
   const playAudioUrl = useCallback(async (key: string, fetcher: () => Promise<Blob>): Promise<boolean> => {
     if (audioRef.current) audioRef.current.pause();
@@ -742,6 +808,15 @@ export function WorkplaceInner({
     const next = phrasebook.filter(p => p.id !== id);
     setPhrasebook(next);
     writeJsonStorage(PHRASEBOOK_STORAGE_KEY, next);
+    void cachePhrasebookOffline(next);
+    void persistWorkplacePatch({ phrasebook: next });
+  }, [phrasebook, persistWorkplacePatch]);
+
+  const markPhraseReviewed = useCallback((id: string) => {
+    const next = phrasebook.map(p => (p.id === id ? { ...p, ...nextPhraseReviewFields(p.reviewStep) } : p));
+    setPhrasebook(next);
+    writeJsonStorage(PHRASEBOOK_STORAGE_KEY, next);
+    void cachePhrasebookOffline(next);
     void persistWorkplacePatch({ phrasebook: next });
   }, [phrasebook, persistWorkplacePatch]);
 
@@ -1104,7 +1179,25 @@ export function WorkplaceInner({
       </div>
 
       {error && view !== 'practice' && (
-        <div className="ctx-warn" role="alert" style={{ marginBottom: 14 }}>⚠ {error}</div>
+        <div className="ctx-warn" role="alert" style={{ marginBottom: 14 }}>
+          <span>⚠ {error}</span>
+          <details style={{ marginTop: 6, fontSize: 12 }}>
+            <summary style={{ cursor: 'pointer' }}>报告问题（仅复制故障原因与追踪号，不含邮箱与原文）</summary>
+            <code style={{ display: 'block', marginTop: 4 }}>{JSON.stringify({ reason: error, view, requestId: 'wp-' + String(Date.now()).slice(-8) })}</code>
+          </details>
+        </div>
+      )}
+      {pendingOfflineCount > 0 && (
+        <div className="note" role="status" style={{ marginBottom: 12 }}>
+          <span>📦 你有 {pendingOfflineCount} 段录音暂存于本机离线队列。</span>
+          <button type="button" className="btn ghost sm" style={{ marginLeft: 8 }} onClick={() => void flushOfflineAudio()}>立即重传离线录音</button>
+        </div>
+      )}
+      {offlineSyncMsg && <div className="ctx-ok" role="status" style={{ marginBottom: 12 }}>✓ {offlineSyncMsg}</div>}
+      {needsConsent && account && (
+        <div style={{ marginBottom: 14 }}>
+          <ConsentDisclosurePanel compact account={account} onConsented={() => { setNeedsConsent(false); if (take) uploadTake(take); }} />
+        </div>
       )}
 
       {(view === 'today' || view === 'library' || view === 'phrasebook' || view === 'progress' || view === 'settings') && (
@@ -1140,6 +1233,7 @@ export function WorkplaceInner({
           role={role}
           practicedSet={practicedSet}
           recentAttempts={recentAttempts}
+          duePhrases={phrasebook.filter(p => isPhraseDue(p))}
           weeklyAssignments={weeklyAssignments}
           recommendedWeekly={recommendedWeekly}
           heroScenario={heroScenario}
@@ -1163,6 +1257,7 @@ export function WorkplaceInner({
           onOpenPhrasebook={() => goTopView('phrasebook')}
           onOpenProgress={() => goTopView('progress')}
           onResumeAttempt={openRecentFeedback}
+          onMarkPhraseReviewed={markPhraseReviewed}
         />
       )}
 
@@ -1187,6 +1282,7 @@ export function WorkplaceInner({
           onCopyText={copyText}
           onOpenScenario={openScenario}
           onRemovePhrase={removePhraseById}
+          onMarkReviewed={markPhraseReviewed}
         />
       )}
 
@@ -1196,12 +1292,16 @@ export function WorkplaceInner({
           recentAttempts={recentAttempts}
           readinessList={readinessList}
           scenarios={scenarios}
+          role={role}
+          practicedSet={practicedSet}
+          onOpenScenario={openScenario}
           onOpenRecentFeedback={openRecentFeedback}
         />
       )}
 
       {view === 'settings' && (
         <SettingsView
+          account={account}
           profile={profile}
           subtitleMode={subtitleMode}
           playRate={playRate}

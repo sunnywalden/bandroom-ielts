@@ -20,10 +20,17 @@ import { env } from "cloudflare:workers";
 import { consentEvents, reviewTasks, users } from "@/db/schema";
 import type * as schema from "@/db/schema";
 
+import {
+  CONSENT_DISCLOSURE_V2,
+  CONSENT_VERSION_V1,
+  CONSENT_VERSION_V2,
+} from "./consent-notice";
+
 export type ConsentDb = DrizzleD1Database<typeof schema>;
 
-export const DEFAULT_CONSENT_VERSION = "voice-processing-v1";
+export const DEFAULT_CONSENT_VERSION = CONSENT_VERSION_V1;
 export const CONSENT_PURPOSE = "voice-processing";
+export { CONSENT_DISCLOSURE_V2, CONSENT_VERSION_V1, CONSENT_VERSION_V2 };
 
 export class ConsentError extends Error {
   status = 403;
@@ -140,6 +147,7 @@ export async function withdrawConsent(db: ConsentDb, userId: string): Promise<{ 
 /** Current consent status for display (version, at, whether valid). */
 export async function consentStatus(db: ConsentDb, userId: string): Promise<{
   version: string | null; at: number | null; required: string; valid: boolean;
+  disclosure: typeof CONSENT_DISCLOSURE_V2;
 }> {
   const row = await db.select({ version: users.consentVersion, at: users.consentAt })
     .from(users).where(eq(users.userId, userId)).get();
@@ -148,5 +156,6 @@ export async function consentStatus(db: ConsentDb, userId: string): Promise<{
     at: row?.at ?? null,
     required: requiredConsentVersion(),
     valid: await hasValidConsent(db, userId),
+    disclosure: CONSENT_DISCLOSURE_V2,
   };
 }
