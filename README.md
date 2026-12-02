@@ -35,6 +35,11 @@ Local coaching runner (Python) ── DashScope (Qwen text + omni audio)
 
 See the [Wiki](https://github.com/sunnywalden/bandroom-ielts/wiki) (versioned source mirror in [`docs/wiki/`](docs/wiki/Home.md)) for architecture, data model, MCP tools, calibration design, deployment, and testing.
 
+Versioned product design lives next to the wiki mirror:
+
+- [`docs/v2/`](docs/v2/PRD.md) — workplace-track PRD, system design, implementation plan, and Phase C delivery/acceptance.
+- [`docs/v3/`](docs/v3/README.md) — 2026-12-02 fix and optimization plan (login, global scenario catalog, review pipeline, learner content, UX, access/privacy). Design and backlog only; not implemented.
+
 ## Quick start
 
 Prerequisites: Node.js `>=22.13.0`, `pnpm`, Python 3.12 (runner), FFmpeg (audio tests).
