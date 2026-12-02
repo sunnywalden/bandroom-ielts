@@ -67,6 +67,8 @@
 
 未改动的【代码】要点（抽查通过，工作流文档里保留原定位）：`signin-with-chatgpt` 302 到 `/`；`workplace_scenarios` 主键 `(user_id, id, version)` 与 `(user_id, sha256)` 唯一；`LEASE_MS` / `MAX_ATTEMPTS` / `MAX_AGE_MS` 在 `lib/review-tasks.ts` 第 3–5 行；`claimNextReviewTask` 不按 `context_kind` 过滤，索引 `review_tasks_context_due` 存在；`worker/index.ts` 只有 `fetch` 与每日 `scheduled`（样例 cron `0 3 * * *`）；`wrangler.own.jsonc` 样例 `workers_dev: false` 且 `observability.enabled: true`；`app/goals.ts` 写死 L8.5 R9 W8.5 S7.5、总分 8.5，并被 `reports.tsx`、`studio.tsx`、`lib/coach.ts` 引用；`SURFACES` 含 `interview` 但注册表没有该 surface 的包；`project-manager` 12 包、`devops` 15 包；内容树里没有 LLM / GPU / inference 关键词；`DEFAULT_QUOTAS` 为每日提交 40、模型调用 120、并发 2；`voice-processing-v1`；TTS 打 `dashscope.aliyuncs.com`；`public/` 没有 Web App Manifest（只有 `favicon.svg` 与 `engineering-review.html`）。
 
+两位使用者要达成的事见 [USER-NEEDS.md](USER-NEEDS.md)。做任务单里的项时，用该文档的成功信号验收，不要另做文档里写明不做的事。
+
 ## 文档地图
 
 | 文档 | 内容 |
@@ -78,6 +80,7 @@
 | [05-devops-rehearsal-ielts.md](05-devops-rehearsal-ielts.md) | P1 DevOps/AI 包、会前排练、每用户雅思目标 |
 | [06-ui-ux.md](06-ui-ux.md) | P1/P2 信息架构、移动端、文案与错误态 |
 | [07-access-privacy-observability.md](07-access-privacy-observability.md) | P2 大陆访问、同意 v2、可观测与测试矩阵 |
+| [USER-NEEDS.md](USER-NEEDS.md) | 职场轨道的使用者、要完成的事、Must/Should/Could |
 | [BACKLOG.md](BACKLOG.md) | P0/P1/P2 任务单：验收、模块、依赖、估算 |
 | [VERIFICATION.md](VERIFICATION.md) | 13 项验证清单 |
 | [OPEN-DECISIONS.md](OPEN-DECISIONS.md) | 九项产品选择，均已于 2026-12-02 由 owner 定为安全默认 |

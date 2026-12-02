@@ -1,6 +1,7 @@
 # V3 任务单（P0 / P1 / P2）
 
 - 状态：未开始 · 2026-12-02 · 基线 `4ec5f83`
+- 使用者要达成的事：[USER-NEEDS.md](USER-NEEDS.md)。任务验收不要弱于那里的成功信号。
 - 本文件是实现跟踪。设计约束在同目录的工作流文档。验收标准写的是完成定义，不是现状。
 - 估算单位是人日，熟悉当前 Worker / 职场轨道的工程师【推断】。
 - 本次没有创建 GitHub Issue。若之后要开，P0 使用下表编号，并链接回本文件。
@@ -96,7 +97,7 @@
 - 估算：4
 - 模块：`lib/workplace/scenario.ts`、`app/workplace/page.tsx`、`app/workplace/workplace.css`、`workplace_profile`、`lib/tenant-db.ts`、`lib/dsr.ts`、`tests/workplace-content.test.mjs`
 - 做什么：`LEVELS` 增加 starter 与按级别的词数门禁。`zhMode` 持久化并接到现有 `blind|en|both`。列默认是 NULL，应用把 NULL 显示成今天的 `en`。播放速率只持久化已有的 0.85×、1×、1.15×。Decided（2026-12-02，by owner，决策 9）：不加 0.8×。新表进入租户防护和 DSR。
-- 验收：starter 包通过词数门禁。刷新后 `zhMode` 与倍速仍在。没有 profile 行、或 `zh_mode` 为 NULL 的用户仍看到今天的默认 `en` 与 1×。播放器没有 0.8× 档。小测文案不含 B1 / 雅思分 / CEFR。
+- 验收：starter 包通过词数门禁。刷新后 `zhMode` 与倍速仍在。没有 profile 行、或 `zh_mode` 为 NULL 的用户仍看到今天的默认 `en` 与 1×。播放器没有 0.8× 档。小测文案不含 B1 / 雅思分 / CEFR。starter 的评审每次最多指出 2 个最影响理解的语法点（[USER-NEEDS.md](USER-NEEDS.md) N7）。
 - 回滚：新字段可选。不发布 starter 包即不可见。
 
 ### D2 · 管理角色包
