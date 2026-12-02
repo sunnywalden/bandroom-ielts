@@ -15,6 +15,7 @@ import AttemptFeedback,{FeedbackProvider,UnmatchedFeedback,FeedbackIdentificatio
 import {PronunciationProfilePanel} from './pronunciation-coach'
 import {SpeakingProgressPanel,WeeklySpeakingCard} from './speaking-progress-panel'
 import {requestJSON} from './request-json'
+import {accessLoginUrl,accessLogoutUrl,currentReturnPath} from './auth-gate'
 import {newClientId} from './client-id'
 import {clearLocalClips} from './speaking-draft'
 import {clearUploadQueue} from './speaking-queue'
@@ -49,6 +50,7 @@ export default function Studio(){
  const [s,setS]=useState<Snapshot>(initial); const live=useRef<Snapshot>(s),rev=useRef(0),busy=useRef(false)
  const [tab,setTab]=useState<Tab>('home'),[sync,setSync]=useState<'load'|'ok'|'write'|'fail'|'conflict'|'auth'>('load'),[error,setError]=useState(''),[pending,setPending]=useState(false)
  const [account,setAccount]=useState(''),[displayName,setDisplayName]=useState(''),[locked,setLocked]=useState(false),[refreshKey,setRefreshKey]=useState(0)
+ const [authReason,setAuthReason]=useState('')
  const [historyDay,setHistoryDay]=useState(11),[feedback,setFeedback]=useState<Feedback[]>([]),[coachError,setCoachError]=useState(false)
  const [reviewLinks,setReviewLinks]=useState<ReviewLink[]>([])
  const [reviewTasks,setReviewTasks]=useState<ReviewTaskStatus[]>([])
@@ -58,12 +60,25 @@ export default function Studio(){
  const navigate=(page:Tab)=>{setTab(page);setCheck(false);setShowPacket(false);if(typeof window!=='undefined')window.scrollTo({top:0,behavior:'instant'})}
  const revisionAtRead=useRef<number|null>(null), activeAccount=useRef(''),accessLocked=useRef(false)
  const coachRead=useRef(0),coachBusy=useRef(false)
- const requiresLogin=(response:Response)=>response.status===401||response.status===403||response.type==='opaqueredirect'
- function lockAccess(message='登录已过期。请重新登录，再读取进度。'){
-  accessLocked.current=true;setLocked(true);setSync('auth');setError(message)
+ // V3 A4: only 401 / an Access redirect means "log in again". A 403 with a
+ // stable identity reason (not_allowed, pending_approval, suspended,
+ // identity_conflict, workplace_not_entitled, owner_scope_required) must NOT
+ // be drawn as an expired-session card.
+ const IDENTITY_REASONS=new Set(['not_allowed','pending_approval','suspended','identity_conflict','owner_scope_required','workplace_not_entitled'])
+ const authFailure=(response:Response,data:unknown):string|null=>{
+  if(response.type==='opaqueredirect'||response.status===401)return 'login_required'
+  const code=data&&typeof data==='object'&&'error' in data?(data as {error?:unknown}).error:undefined
+  if(response.status===403&&typeof code==='string'&&IDENTITY_REASONS.has(code))return code
+  if(response.status===503&&code==='auth_unavailable')return 'service_unavailable'
+  return null
+ }
+ function denyAccess(reason:string){
+  accessLocked.current=true;setLocked(true);setSync('auth');setAuthReason(reason)
+  setError(reason==='login_required'?'登录已过期。请重新登录，再读取进度。':'')
   // The hidden speaking surface must stop capturing when authentication drops.
   if(typeof window!=='undefined')window.dispatchEvent(new Event('bandroom:access-locked'))
  }
+ function lockAccess(message='登录已过期。请重新登录，再读取进度。'){denyAccess('login_required')}
  async function refreshCoach(){
   if(coachBusy.current||!activeAccount.current)return
   coachBusy.current=true
@@ -71,7 +86,7 @@ export default function Studio(){
   try{
    const {response:res,data:c}=await requestJSON<{account:string;extras:Record<string,Lesson>;feedback:Feedback[];reviewLinks?:ReviewLink[];reviewTasks?:ReviewTaskStatus[];rechecks?:WritingRecheckStatus[];automation?:AutomationStatus}>('/api/coach',{cache:'no-store',redirect:'manual'})
    if(read!==coachRead.current||owner!==activeAccount.current)return
-   if(requiresLogin(res)){lockAccess();return}
+   const denied=authFailure(res,c);if(denied){denyAccess(denied);return}
    if(!res.ok)throw Error()
    if(c?.account!==owner){lockAccess('登录账号已改变。请重新读取进度，核对当前账号。');return}
    if(!c||!c.extras||typeof c.extras!=='object'||!Array.isArray(c.feedback)||c.feedback.some(f=>!f||typeof f.id!=='string'||typeof f.attempt!=='string'||typeof f.feedback!=='string'))throw Error()
@@ -84,7 +99,7 @@ export default function Studio(){
   let recovering=false;
   try{
    let {response:res,data}=await readCheckpoint()
-   if(!res.ok){if(requiresLogin(res))lockAccess();else setSync('fail');return}
+   if(!res.ok){const denied=authFailure(res,data);if(denied)denyAccess(denied);else setSync('fail');return}
    if(!data?.account||!Number.isSafeInteger(data.revision)||data.revision<0||(data.state&&data.state.version!==1))throw Error()
    let recoveryMessage='';
    const owner=data.account, prefix=pendingPrefix(owner);
@@ -98,7 +113,8 @@ export default function Studio(){
     const body=localStorage.getItem(key);
     if(!body)continue;
     const submitted=await sendCheckpoint(owner,body);
-    if(requiresLogin(submitted.response)||submitted.response.status===428){lockAccess();return}
+    const denied=authFailure(submitted.response,submitted.data);
+    if(denied||submitted.response.status===428){denyAccess(denied??'login_required');return}
     if(submitted.response.ok&&submitted.data?.submissionKey===key.slice(prefix.length)&&submitted.data?.attemptId){
      clearPending(key,body);
     }else if([400,409,413,415,422].includes(submitted.response.status)&&submitted.data?.error){
@@ -111,7 +127,7 @@ export default function Studio(){
    }
    if(recovering){
     ({response:res,data}=await readCheckpoint());
-    if(requiresLogin(res)){lockAccess();return}
+    const denied=authFailure(res,data);if(denied){denyAccess(denied);return}
     if(res.ok&&data?.account!==owner){lockAccess('登录账号已改变。请重新读取进度，核对当前账号。');return}
     if(!res.ok||!Number.isSafeInteger(data.revision)||data.revision<0||(data.state&&data.state.version!==1))throw Error();
    }
@@ -266,8 +282,9 @@ export default function Studio(){
    const {response:r,data}=result
    if(!r.ok){
     if(recoveryKey&&[400,409,413,415,422].includes(r.status)&&data?.error)clearPending(recoveryKey,body);
+    const denied=authFailure(r,data)
     if(r.status===428)lockAccess('登录账号已经更新。请重新读取进度，核对当前账号。')
-    else if(requiresLogin(r))lockAccess()
+    else if(denied)denyAccess(denied)
     else if(r.status===409){if(!accessLocked.current)setSync('conflict');setError('云端记录已经更新。请先保留当前草稿，再读取最新进度。')}
     else{if(!accessLocked.current)setSync(submissionKey&&r.status>=500?'conflict':'fail');setError(r.status===422?
       (data?.error==='recording_not_found'?'录音尚未在云端找到。请保留录音并重新提交。':data?.error==='recording_question_mismatch'?'录音与本题或已有回答不符。请保留录音并读取最新进度。':'此提交与当前课程记录不符。请保留草稿，并读取最新进度。'):
@@ -311,12 +328,27 @@ export default function Studio(){
  const done=s.completed.length, menu=tabs.find(x=>x[0]===tab),tabLabel=menu?.[1]||titles[tab][1]
  const statuses={ok:'进度已同步',write:'正在保存',load:'读取进度',conflict:'发现新版进度',fail:'连接待恢复',auth:'需要登录'}
  const nextReady=hasLesson(s.day+1)
- const loginGate=<section className="card pad" role="status" style={{maxWidth:540,margin:'12vh auto',lineHeight:1.7}}>
-  <div className="eyebrow"><Emblem small/> Bandroom · IELTS Study Studio</div>
-  <h1 style={{margin:'12px 0'}}>{sync==='auth'?'登录学习空间':sync==='load'?'正在读取学习进度':'重新连接学习空间'}</h1>
+ // V3 A4: reason-specific copy. Only login_required offers a login action;
+ // identity failures explain the actual state and link to the administrator
+ // contact path instead of looping through the edge login.
+ const AUTH_COPY:Record<string,{title:string;body:string;login:boolean}> = {
+  login_required:{title:'登录已过期，请重新登录后继续',body:'会话已过期或登录凭据无效。重新登录后会回到当前页面，未提交的草稿仍保留在本机。',login:true},
+  not_allowed:{title:'这个邮箱还没有开通雅思学习空间',body:'请联系管理员开通后重试，或改用已开通的邮箱登录。',login:false},
+  pending_approval:{title:'已提交，等待管理员批准',body:'管理员批准后即可进入。可以稍后刷新状态，不需要重新提交申请。',login:false},
+  suspended:{title:'账号已暂停',body:'这个账号目前不能使用。请联系管理员了解原因；已有学习记录会按隐私政策保留。',login:false},
+  identity_conflict:{title:'这个登录方式还没绑定到已有账号',body:'同一邮箱已存在另一种登录方式。为保护账号，不能用这个新身份直接进入；请联系管理员处理绑定。',login:false},
+  service_unavailable:{title:'登录服务暂时不可用',body:'配置或数据服务暂时不可用。请稍后重试；如果持续出现，请联系管理员。',login:false},
+ }
+ const authCopy=AUTH_COPY[authReason]
+ const loginGate=<section className="card pad" role={sync==='auth'?'region':'status'} aria-label={sync==='auth'?'登录状态':undefined} style={{maxWidth:540,margin:'12vh auto',lineHeight:1.7}}>
+  <div className="eyebrow"><Emblem small/> Bandroom · 雅思备考</div>
+  <h1 style={{margin:'12px 0'}}>{authCopy?.title??(sync==='load'?'正在读取学习进度':sync==='auth'?'登录学习空间':'重新连接学习空间')}</h1>
   {error&&<p role="status">{error}</p>}
-  <p>{sync==='auth'?'在本页恢复登录并读取进度；会话已过期时会先跳转登录页，登录后自动返回。':sync==='load'?'正在核对你的课程和最近一次提交。':'暂时无法核对云端记录。恢复连接后即可继续。'}</p>
-  <div className="actions" style={{marginTop:16}}>{sync==='auth'&&<a className="primary" href="/">登录学习空间</a>}
+  {authCopy&&<p>{authCopy.body}</p>}
+  {!authCopy&&<p>{sync==='load'?'正在核对你的课程和最近一次提交。':'暂时无法核对云端记录。恢复连接后即可继续。'}</p>}
+  <div className="actions" style={{marginTop:16}}>
+  {sync==='auth'&&authCopy?.login&&<a className="primary" href={accessLoginUrl(currentReturnPath())}>登录学习空间</a>}
+  {sync==='auth'&&!authCopy?.login&&<a className="secondary" href={accessLogoutUrl()}>用其他邮箱登录</a>}
   {sync!=='load'&&<button className="secondary" onClick={()=>void refresh()}>重新读取进度</button>}</div></section>
  if(!account)return <main>{loginGate}</main>
  const feedbackDay=tab==='history'?historyDay:s.day

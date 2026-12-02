@@ -455,3 +455,37 @@ export const workplaceAssignments = sqliteTable("workplace_assignments", {
   primaryKey({ columns: [table.userId, table.scenarioId, table.weekKey] }),
   index("workplace_assignments_week").on(table.userId, table.weekKey),
 ]);
+
+// V3 A3: email allowlist for automatic tenant provisioning. The email is the
+// key for "may create or promote a tenant", never an identity key: a new
+// (iss, sub) with the same email is an identity conflict, not a rebind.
+// features_json is recorded for later, but P0 provisioning only grants
+// `workplace`; it never interprets this column.
+export const accessAllowlist = sqliteTable("access_allowlist", {
+  emailNormalized: text("email_normalized").primaryKey(),
+  role: text("role").notNull().default("learner"), // learner | admin (admin only owner-writable)
+  featuresJson: text("features_json").notNull().default('["workplace"]'),
+  note: text("note"),
+  createdBy: text("created_by").notNull(),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at"),
+});
+
+// V3 B1: global, read-only scenario catalog. Not a tenant table: it carries no
+// user_id, is shared by every entitled learner, and is never deleted by DSR.
+// The per-user `workplace_scenarios` rows still win for any id the user owns.
+export const workplaceScenariosGlobal = sqliteTable("workplace_scenarios_global", {
+  id: text("id").notNull(),
+  version: text("version").notNull(),
+  sha256: text("sha256").notNull(),
+  surface: text("surface").notNull(),
+  roleLens: text("role_lens").notNull(),
+  level: text("level"),
+  payload: text("payload_json", { mode: "json" }).$type<import("@/lib/workplace/scenario").WorkplaceScenario>().notNull(),
+  provenance: text("provenance").notNull().default("original"),
+  createdAt: text("created_at").notNull(),
+}, table => [
+  primaryKey({ columns: [table.id, table.version] }),
+  uniqueIndex("wsg_sha").on(table.sha256),
+  index("wsg_surface").on(table.surface, table.roleLens),
+]);

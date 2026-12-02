@@ -10,6 +10,9 @@ import { createHash, randomUUID } from "node:crypto";
 
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === "cloudflare:workers") {
+      return { url: "data:text/javascript,export const env={}", shortCircuit: true };
+    }
     if (specifier === "@/db") {
       return { url: "data:text/javascript,export function getDb(){throw new Error('not used')};export function getTenantDb(){throw new Error('not used')};export function drizzleFromBinding(){throw new Error('not used')}", shortCircuit: true };
     }

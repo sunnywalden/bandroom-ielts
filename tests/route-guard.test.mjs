@@ -155,3 +155,35 @@ test("canonical origin accepts only the configured host", () => {
   setEnv();
   assert.equal(isCanonicalOrigin(new Request("https://study.example/api/review-transfer")), false, "missing config fails closed");
 });
+test("V3 A2 reason mapping: 401 only for no_assertion/jwt_invalid; identity failures 403; infra 503", async () => {
+  const anon = {user: null, scope: null, identityType: null};
+  setEnv({BANDROOM_AUTH_REASON: "1"});
+  for (const reason of ["no_assertion", "jwt_invalid"]) {
+    const result = evaluateUserScope(anon, {}, reason);
+    assert.ok(result instanceof Response, reason);
+    assert.equal(result.status, 401, reason);
+    assert.deepEqual(await result.json(), {error: "sign_in_required", reason});
+  }
+  for (const reason of ["not_allowed", "pending_approval", "suspended", "identity_conflict"]) {
+    const result = evaluateUserScope(anon, {}, reason);
+    assert.ok(result instanceof Response, reason);
+    assert.equal(result.status, 403, reason);
+    assert.deepEqual(await result.json(), {error: reason, reason});
+  }
+  for (const reason of ["misconfigured", "jwks_unavailable", "backend_unavailable"]) {
+    const result = evaluateUserScope(anon, {}, reason);
+    assert.ok(result instanceof Response, reason);
+    assert.equal(result.status, 503, reason);
+    assert.deepEqual(await result.json(), {error: "auth_unavailable", reason});
+  }
+});
+
+test("V3 A2 flag off restores the uniform legacy 401", () => {
+  const anon = {user: null, scope: null, identityType: null};
+  setEnv();
+  for (const reason of ["not_allowed", "pending_approval", "misconfigured", "backend_unavailable", "no_assertion"]) {
+    const result = evaluateOwnerScope(anon, {}, reason);
+    assert.ok(result instanceof Response, reason);
+    assert.equal(result.status, 401, reason);
+  }
+});

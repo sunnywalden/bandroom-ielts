@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
-import { getAuthContext } from "@/lib/auth-adapter";
+import { getAuthContext, getAuthContextDetailed } from "@/lib/auth-adapter";
 import type { AuthUser } from "@/lib/auth-adapter";
 
-export { getAuthContext };
+export { getAuthContext, getAuthContextDetailed };
 export type ChatGPTUser = AuthUser;
 
 const SIGN_IN_PATH = "/signin-with-chatgpt";

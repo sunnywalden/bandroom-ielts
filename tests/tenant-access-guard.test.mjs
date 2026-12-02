@@ -66,6 +66,11 @@ const ALLOWLIST = [
     match: /idp_iss=\?/,
     reason: "login resolves an IdP subject to a tenant before a tenant id exists",
   },
+  {
+    file: "lib/tenant-identity.ts",
+    match: /SELECT user_id FROM users WHERE email_normalized=\?/,
+    reason: "V3 A3 identity-conflict check resolves an email before a tenant id exists; it never returns tenant content",
+  },
 ];
 
 function toPosix(path) {

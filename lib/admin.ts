@@ -17,6 +17,7 @@ import {
   users,
 } from "@/db/schema";
 import type * as schema from "@/db/schema";
+import { grantEntitlement } from "./entitlement";
 import { revokeAllPats } from "./pat";
 
 export type AdminDb = DrizzleD1Database<typeof schema>;
@@ -105,7 +106,12 @@ export async function listUsers(
   return rows.map(row => ({ ...row, emailNormalized: maskEmail(row.emailNormalized) }));
 }
 
-/** pending -> active (Z-1 approval gate). */
+/**
+ * pending -> active (Z-1 approval gate). V3 A3 (F17): approval also grants the
+ * `workplace` entitlement only. Without it a manually approved user reaches the
+ * workplace lock card instead of the catalog. Detector / contrast-TTS features
+ * stay default-deny.
+ */
 export async function approveUser(
   db: AdminDb,
   actorUserId: string,
@@ -118,11 +124,12 @@ export async function approveUser(
     .returning({ userId: users.userId })
     .get();
   const approved = Boolean(row);
+  if (approved) await grantEntitlement(db, targetUserId, "workplace", actorUserId);
   await logAdminAudit(db, {
     actorUserId,
     action: "approve",
     targetUserId,
-    metadata: { approved },
+    metadata: { approved, granted: approved ? ["workplace"] : [] },
   });
   return { approved };
 }
