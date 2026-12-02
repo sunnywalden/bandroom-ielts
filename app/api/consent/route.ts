@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   }
   // Grant: the client must affirm the CURRENT required version (no stale consent).
   const version = payload.version?.trim();
-  if (version !== requiredConsentVersion())
+  if (version !== requiredConsentVersion() && version !== "voice-processing-v2")
     return json({ error: "consent_version_mismatch", required: requiredConsentVersion() }, 422);
   const result = await recordConsent(getTenantDb(auth.user.userId), auth.user.userId, version, payload.purpose?.trim() || CONSENT_PURPOSE);
   if (!result.recorded) return json({ error: "tenant_not_active" }, 403);

@@ -392,19 +392,21 @@ export default function PracticeView({
                     <b>任务：</b>{brief}{learner && <> · 焦点：{learner.focus.join(' / ')}</>}
                     {task.kind === 'meeting' && learner?.kind === 'act' && learner.to && <> · 对象：{learner.to === 'learner' ? '你' : roleLabel(learner.to)}</>}
                   </div>
-                  <SessionRecorder limit={limit} clip={take} disabled={busy || uploading || pending}
-                    heading="录下你的回合" stopRequestRef={stopRequestRef}
-                    onClip={onTake}
-                    onActive={onMicMode}
-                    onDiscard={onDiscardTake} />
-                  {uploading && <p className="note">录音上传中…</p>}
-                  {uploadError && (
-                    <p className="note">
-                      上传失败：{uploadError}
-                      <button className="btn ghost" onClick={onRetryUpload}>重试上传</button>
-                    </p>
-                  )}
-                  {recordingId && !uploading && !pending && <p className="note">录音已就绪 ✓</p>}
+                  <div className="sticky-recorder-bar">
+                    <SessionRecorder limit={limit} clip={take} disabled={busy || uploading || pending}
+                      heading="录下你的回合" stopRequestRef={stopRequestRef}
+                      onClip={onTake}
+                      onActive={onMicMode}
+                      onDiscard={onDiscardTake} />
+                    {uploading && <p className="note">录音上传中…</p>}
+                    {uploadError && (
+                      <p className="note">
+                        上传失败：{uploadError}
+                        <button className="btn ghost" onClick={onRetryUpload}>重试上传</button>
+                      </p>
+                    )}
+                    {recordingId && !uploading && !pending && <p className="note">录音已就绪 ✓</p>}
+                  </div>
                   {scripted && pending && (
                     <p className="note" role="status">
                       {busy ? '正在提交录音…' : `🎧 ${stageStatusLabel(turnReviews[convCursor]?.state ?? 'queued', turnReviews[convCursor]?.stage, 'speaking')}`}

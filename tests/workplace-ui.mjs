@@ -53,11 +53,36 @@ const { default: Workplace } = await import('../.sites-runtime/tests/workplace-p
 const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 let root, calls, attemptBodies, statePuts, assignedPosts, mockAssignments, customCatalog, feedbackReady, customFeedbackResponse, customStatePayload, customReviewStatus;
 let profilePuts, customProfile, customAttemptResponse, customCatalogResponse, customStateResponse, quickprepPosts;
+let customConsentStatus, consentPosts, dsrPosts;
 const realFetch = globalThis.fetch;
+if (!URL.createObjectURL) URL.createObjectURL = () => 'blob:mock-export';
+if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {};
 const mockFetch = async (url, init = {}) => {
   calls.push([String(url), init]);
   const u = String(url);
   if (u === '/api/session') return response(200, { state: 'ok', reason: 'ok', user: { emailMasked: 'o***@example.com', role: 'learner' }, entitlements: { workplace: true, detectorSelfListen: false, contrastTts: false }, consent: { version: null, at: null, required: 'voice-processing-v1', valid: true }, expiresAt: null });
+  if (u === '/api/consent') {
+    if (init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      consentPosts.push(body);
+      if (body.action === 'withdraw') {
+        customConsentStatus = { version: null, at: null, required: 'voice-processing-v2', valid: false };
+        return response(200, { withdrawn: true, jobsStopped: 1 });
+      }
+      const ver = body.version || 'voice-processing-v2';
+      customConsentStatus = { version: ver, at: Date.now(), required: 'voice-processing-v2', valid: true };
+      return response(200, { recorded: true, version: ver, action: 'grant' });
+    }
+    return response(200, customConsentStatus ?? { version: 'voice-processing-v1', at: 1700000, required: 'voice-processing-v2', valid: false });
+  }
+  if (u === '/api/dsr') {
+    const body = JSON.parse(init.body);
+    dsrPosts.push(body);
+    if (body.kind === 'export') {
+      return response(200, { schema: 'bandroom-dsr-export/v1', user: { id: 'owner-test' }, workplaceAttempts: [] });
+    }
+    return response(200, { jobId: 'dsr-del-1', status: 'completed', rowsDeleted: 3, objectsDeleted: 1 });
+  }
   if (u === '/api/workplace/review-status') return response(200, customReviewStatus ?? { executor: 'local', online: true, queued: 0, running: 0, etaSeconds: 0 });
   if (u === '/api/state') return customStateResponse ?? response(200, customStatePayload ?? { account: 'owner-test', revision: 3 });
   if (u === '/api/workplace/catalog') return customCatalogResponse ?? response(200, { scenarios: customCatalog ?? fixtures });
@@ -136,6 +161,9 @@ beforeEach(() => {
   mockAssignments = [];
   profilePuts = [];
   quickprepPosts = [];
+  consentPosts = [];
+  dsrPosts = [];
+  customConsentStatus = null;
   customCatalog = null;
   customProfile = null;
   customAttemptResponse = null;
@@ -650,4 +678,79 @@ test('V3 F1: explicit friendly error states (401/403/428/429/422/503) and zero i
   customAttemptResponse = () => response(429, { error: 'quota_exceeded' });
   await click(button(/提交并获取反馈/));
   assert.ok(text().includes('上限'), 'HTTP 429 displays quota ceiling guidance');
+});
+
+test('V3 F3: spaced repetition due phrases advance (+1d -> 已巩固) and Progress renders Role Progression Path', async () => {
+  customProfile = { roleLens: 'backend', startLevel: 'foundation', zhMode: null, playbackRate: 1, weeklyMinutes: 60, targetDate: null, onboardedAt: 1700000, updatedAt: 1700000 };
+  customStatePayload = {
+    account: 'owner-test',
+    revision: 5,
+    state: {
+      workplace: {
+        roleLens: 'backend',
+        recentAttempts: [
+          { scenarioId: 'standup-backend', surface: 'standup', roleLens: 'backend', attemptId: 'v2:ui-prev', at: '2026-12-01T00:00:00.000Z' },
+        ],
+        phrasebook: [
+          {
+            id: 'standup-backend:0:direct',
+            scenarioId: 'standup-backend',
+            surface: 'standup',
+            roleLens: 'backend',
+            rung: 'direct',
+            en: 'I finished the API patch yesterday; next migrating auth.',
+            zh: '昨天完成接口补丁，下一步迁移鉴权。',
+            savedAt: '2026-12-01T00:00:00.000Z',
+            dueAt: '2026-12-01T00:00:00.000Z',
+            reviewStep: 0,
+          },
+        ],
+      },
+    },
+  };
+
+  await mount('/workplace');
+  assert.ok(text().includes('/ 60 分钟'), 'Today header shows weekly minutes budget from profile');
+  assert.ok(text().includes('今日间隔复习'), 'Today shows due phrasebook quick-review card');
+
+  await unmount();
+  await mount('/workplace/phrasebook');
+  assert.ok(text().includes('支持离线查看 · 到期 1 条'), 'Phrasebook announces offline availability and due count');
+  await click(button(/✓ 复习过 \(\+3d\)/));
+  assert.equal(statePuts.length, 1);
+  assert.equal(statePuts[0].workplace.phrasebook[0].reviewStep, 1, 'review step increments from 0 to 1 (+3d interval)');
+  assert.ok(text().includes('已巩固'), 'reviewed phrase moves to consolidated state');
+
+  await unmount();
+  await mount('/workplace/progress');
+  assert.ok(text().includes('角色成长路线图'), 'Progress view shows Role Progression Path');
+  assert.ok(text().includes('已完成') || text().includes('进行中'), 'Progress path renders milestone badges');
+});
+
+test('V3 G2/G3: Consent v2 disclosure + DSR export/delete controls + non-PII support snippet', async () => {
+  await mount('/workplace/settings');
+  assert.ok(text().includes('Cloudflare Workers') && text().includes('DashScope'), 'Consent v2 lists subprocessors');
+  assert.ok(text().includes('Break-Glass'), 'Consent v2 discloses admin Break-Glass audit boundary');
+
+  await click(button(/同意并启用语音处理/));
+  assert.equal(consentPosts[0]?.action, 'grant');
+  assert.equal(consentPosts[0]?.version, 'voice-processing-v2');
+  assert.ok(text().includes('已有效授权 (voice-processing-v2)'), 'consent grant updates UI status');
+
+  await click(button(/一键导出全部个人数据/));
+  assert.equal(dsrPosts[0]?.kind, 'export');
+  assert.ok(text().includes('JSON）已导出'), 'DSR export confirms completion');
+
+  await click(button(/永久删除个人数据与录音/));
+  await click(button(/确认永久清除全部数据/));
+  assert.equal(dsrPosts[1]?.kind, 'delete');
+  assert.ok(text().includes('已完成个人数据与录音彻底清除'), '2-step DSR delete confirms jobId');
+
+  // Verify G3 non-PII support snippet on error
+  customStateResponse = response(503, { error: 'service_unavailable' });
+  await unmount();
+  await mount('/workplace');
+  assert.ok(text().includes('报告问题'), 'error alert offers support diagnostics disclosure');
+  assert.ok(text().includes('"requestId":"wp-'), 'support disclosure includes opaque wp-* requestId');
+  assert.ok(!text().includes('email') && !text().includes('service_unavailable'), 'support block omits PII and raw codes');
 });

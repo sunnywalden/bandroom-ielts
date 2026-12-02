@@ -1,9 +1,11 @@
 'use client';
+// V3 F3: Honest workplace progress + Role progression path (已完成/进行中/建议下一步).
 import type { WorkplaceScenario } from '@/lib/workplace/scenario';
 import {
   READINESS_META,
   WORKPLACE_ROLE_ZH,
   WORKPLACE_SURFACE_ZH,
+  computeRoleProgressionPath,
   type ReadinessEntry,
   type RecentAttempt,
   type WorkplaceProgressSummary,
@@ -14,14 +16,22 @@ export default function ProgressView({
   recentAttempts,
   readinessList,
   scenarios,
+  role = 'all',
+  practicedSet = new Set<string>(),
+  onOpenScenario,
   onOpenRecentFeedback,
 }: {
   progressSummary: WorkplaceProgressSummary;
   recentAttempts: RecentAttempt[];
   readinessList: ReadinessEntry[];
   scenarios: WorkplaceScenario[];
+  role?: string;
+  practicedSet?: Set<string>;
+  onOpenScenario?: (sc: WorkplaceScenario) => void;
   onOpenRecentFeedback: (item: RecentAttempt) => void;
 }) {
+  const pathSteps = computeRoleProgressionPath(scenarios, role, practicedSet);
+
   return (
     <div className="prog-wrap" role="region" aria-label="职场排练历史与诚实进度">
       <div className="prog-kpis">
@@ -30,6 +40,32 @@ export default function ProgressView({
         <div className="panel prog-kpi"><span className="label">收藏上会句</span><b>{progressSummary.phrasebookCount}</b><small>个人可复用句式</small></div>
         <div className="panel prog-kpi"><span className="label">自评敢上场</span><b>{progressSummary.readinessCount ? `${progressSummary.readyOrNotesCount}/${progressSummary.readinessCount}` : '—'}</b><small>主观信心自评（非分数）</small></div>
       </div>
+
+      {pathSteps.length > 0 && (
+        <div className="panel" role="region" aria-label="角色成长路线图">
+          <p className="label">🗺 角色成长路线图（{role === 'all' ? '全部角色' : WORKPLACE_ROLE_ZH[role] ?? role} · 循序解锁）</p>
+          <div className="path-grid">
+            {pathSteps.map(step => {
+              const target = step.suggestedId ? scenarios.find(s => s.id === step.suggestedId) : undefined;
+              const cls = step.status === '已完成' ? 'done' : step.status === '进行中' ? 'active' : '';
+              return (
+                <div className={`path-rung ${cls}`} key={step.level}>
+                  <div className="wcard-top">
+                    <b>{step.label}</b>
+                    <span className={`mode-badge${step.status === '进行中' ? ' meet' : ''}`}>{step.status}</span>
+                  </div>
+                  <span className="resume-meta">已完成 {step.completed} / {step.total} 个场景</span>
+                  {target && onOpenScenario && (
+                    <button type="button" className="btn ghost sm" style={{ marginTop: 4 }} onClick={() => onOpenScenario(target)}>
+                      练：{WORKPLACE_SURFACE_ZH[target.surface] ?? target.surface}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="panel">
         <p className="label">按协作面汇总（诚实可观察统计 · 不映射语言考试分数）</p>

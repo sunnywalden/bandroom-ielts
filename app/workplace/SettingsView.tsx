@@ -9,6 +9,7 @@ import {
   type WorkplaceProfileData,
 } from '@/lib/workplace/profile-shared';
 import { WORKPLACE_LEVEL_ZH, WORKPLACE_ROLE_CHIPS } from './workplace-types';
+import { ConsentDisclosurePanel } from './PrivacyConsentDialog';
 
 const RATE_LABELS: Record<PlaybackRate, string> = {
   0.85: '0.85× 稍慢清晰',
@@ -23,6 +24,7 @@ const SUB_LABELS: { key: SubtitleModeUi; label: string; desc: string }[] = [
 ];
 
 export default function SettingsView({
+  account = '',
   profile,
   subtitleMode,
   playRate,
@@ -33,6 +35,7 @@ export default function SettingsView({
   onPlayRateChange,
   onRetakeQuiz,
 }: {
+  account?: string;
   profile: WorkplaceProfileData;
   subtitleMode: SubtitleModeUi;
   playRate: PlaybackRate;
@@ -130,6 +133,8 @@ export default function SettingsView({
         </div>
         {notice && <p className="sl-hint" role="status" style={{ marginTop: 10 }}>{notice}</p>}
       </div>
+
+      {account && <ConsentDisclosurePanel account={account} />}
     </div>
   );
 }

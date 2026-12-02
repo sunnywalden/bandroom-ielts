@@ -14,6 +14,9 @@ export type PhrasebookEntry = {
   roleLens: string;
   rung?: 'direct' | 'softened' | 'diplomatic';
   savedAt: string;
+  reviewStep?: number;
+  lastReviewedAt?: string;
+  dueAt?: string;
 };
 
 export type ReadinessEntry = {
@@ -231,4 +234,117 @@ export function summarizeWorkplaceProgress(wp?: WorkplaceNamespace | null): Work
     readyOrNotesCount: readiness.filter(r => r.level === 'ready' || r.level === 'with_notes').length,
     bySurface,
   };
+}
+
+// V3 F3: Spaced repetition for Phrasebook (1 / 3 / 7 / 14 days), role progression
+// path (已完成 / 进行中 / 建议下一步), and estMinutes-budgeted weekly plan.
+export const SPACED_INTERVAL_DAYS = [1, 3, 7, 14] as const;
+
+export function isPhraseDue(entry: PhrasebookEntry, nowMs = Date.now()): boolean {
+  if (entry.dueAt) {
+    const t = Date.parse(entry.dueAt);
+    return Number.isFinite(t) ? t <= nowMs : true;
+  }
+  const saved = Date.parse(entry.savedAt);
+  if (!Number.isFinite(saved)) return true;
+  return saved + 86_400_000 <= nowMs;
+}
+
+export function nextPhraseReviewFields(currentStep?: number, nowMs = Date.now()): {
+  reviewStep: number;
+  lastReviewedAt: string;
+  dueAt: string;
+} {
+  const prev = typeof currentStep === 'number' && Number.isInteger(currentStep) && currentStep >= 0
+    ? currentStep
+    : -1;
+  const reviewStep = Math.min(SPACED_INTERVAL_DAYS.length - 1, prev + 1);
+  const days = SPACED_INTERVAL_DAYS[reviewStep];
+  return {
+    reviewStep,
+    lastReviewedAt: new Date(nowMs).toISOString(),
+    dueAt: new Date(nowMs + days * 86_400_000).toISOString(),
+  };
+}
+
+export type RolePathStatus = '已完成' | '进行中' | '建议下一步';
+export type RolePathStep = {
+  level: 'starter' | 'foundation' | 'working' | 'advanced';
+  label: string;
+  total: number;
+  completed: number;
+  status: RolePathStatus;
+  suggestedId?: string;
+  suggestedSurface?: string;
+};
+
+export function computeRoleProgressionPath<T extends { id: string; roleLens: string; surface: string; level?: string }>(
+  scenarios: T[],
+  role: string,
+  practicedIds: Set<string>,
+): RolePathStep[] {
+  const pool = role && role !== 'all' ? scenarios.filter(s => s.roleLens === role) : scenarios;
+  const levels = ['starter', 'foundation', 'working', 'advanced'] as const;
+  let assignedNext = false;
+  const out: RolePathStep[] = [];
+  for (const lv of levels) {
+    const items = pool.filter(s => s.level === lv);
+    if (!items.length) continue;
+    const completed = items.filter(s => practicedIds.has(s.id)).length;
+    const nextItem = items.find(s => !practicedIds.has(s.id)) ?? items[0];
+    let status: RolePathStatus;
+    if (completed >= items.length) {
+      status = '已完成';
+    } else if (completed > 0) {
+      status = '进行中';
+      assignedNext = true;
+    } else if (!assignedNext) {
+      status = '建议下一步';
+      assignedNext = true;
+    } else {
+      status = '建议下一步';
+    }
+    out.push({
+      level: lv,
+      label: WORKPLACE_LEVEL_ZH[lv] ?? lv,
+      total: items.length,
+      completed,
+      status,
+      suggestedId: nextItem?.id,
+      suggestedSurface: nextItem?.surface,
+    });
+  }
+  return out;
+}
+
+export function computeWeeklyMinutesPlan<T extends { id: string; roleLens: string; surface: string; level?: string; estMinutes?: number }>(
+  weeklyMinutesGoal: number | null | undefined,
+  scenarios: T[],
+  practicedIds: Set<string>,
+  role: string,
+  preferredStartLevel?: string | null,
+): { targetMinutes: number; plannedMinutes: number; items: T[] } {
+  const targetMinutes = weeklyMinutesGoal && weeklyMinutesGoal >= 10 ? weeklyMinutesGoal : 60;
+  const rolePool = role && role !== 'all' ? scenarios.filter(s => s.roleLens === role) : scenarios;
+  const pool = rolePool.length ? rolePool : scenarios;
+  const order = preferredStartLevel === 'starter'
+    ? ['starter', 'foundation', 'working', 'advanced']
+    : ['foundation', 'starter', 'working', 'advanced'];
+  const ranked = [...pool].sort((a, b) => {
+    const aUnpracticed = practicedIds.has(a.id) ? 1 : 0;
+    const bUnpracticed = practicedIds.has(b.id) ? 1 : 0;
+    if (aUnpracticed !== bUnpracticed) return aUnpracticed - bUnpracticed;
+    return order.indexOf(a.level ?? 'working') - order.indexOf(b.level ?? 'working');
+  });
+
+  const items: T[] = [];
+  let plannedMinutes = 0;
+  for (const sc of ranked) {
+    const est = sc.estMinutes ?? (sc.level === 'starter' ? 4 : sc.level === 'advanced' ? 8 : 6);
+    if (items.length > 0 && plannedMinutes + est > targetMinutes + 5) continue;
+    items.push(sc);
+    plannedMinutes += est;
+    if (plannedMinutes >= targetMinutes || items.length >= 8) break;
+  }
+  return { targetMinutes, plannedMinutes, items };
 }

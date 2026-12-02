@@ -1,0 +1,7 @@
+# Bandroom V3 Verification & Test Matrix
+
+| Phase | Backlog IDs | Automated Suites (`npm` / `node` / `pytest`) | Live & Build Verification |
+| --- | --- | --- | --- |
+| P0 | A1, A2, B1, B2, C1, G1, A3/T2 guard | `tests/auth-adapter.test.mjs`, `tests/auth-reasons.test.mjs`, `tests/allowlist.test.mjs`, `tests/session-api.test.mjs`, `tests/auth-gate-ui.mjs`, `tests/auth-recovery-ui.mjs`, `tests/catalogue.test.mjs`, `tests/migration.test.mjs` | `d1 migrations apply` (`0018`, `0019`), `/api/session` reason/consent status, fail-closed auth 403/401, T2 pronunciation stays OFF |
+| P1 | C2, D1, D2, D3, E1, E2, E3, F1 | `tests/cloud-executor.test.mjs`, `tests/content-rules-parity.test.mjs`, `tests/review-status.test.mjs`, `tests/workplace-content.test.mjs`, `tests/workplace-profile.test.mjs`, `tests/quickprep.test.mjs`, `tests/goals-api.test.mjs`, `tests/workplace-ui.mjs` (`24` P0/P1 + `2` P2 cases), `pytest runner/tests -q` (`417 passed`) | `bandroom-workplace-review` Queue + DLQ + `AI` binding, `0020` migration, 107 seeded global scenarios (editorial gate blocks unreviewed D2/D3/E1), `npm run build` |
+| P2 | F2, F3, G2, G3 | `tests/p2-ops-privacy.test.mjs`, `tests/dsr-drill.test.mjs`, `tests/dsr.test.mjs`, `tests/consent.test.mjs`, `tests/realtime-review.test.mjs`, `tests/workplace-ui.mjs` (`26/26`), `tests/public-release-guard.mjs` | `public/manifest.json`, `/admin` (unauth `302`, non-admin `403`, admin read-only), `BANDROOM_CONSENT_VERSION="voice-processing-v2"`, `BANDROOM_EXECUTOR="hybrid"`, `scripts/review-latency-report.mjs --since-hours 72` |

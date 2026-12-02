@@ -7,6 +7,8 @@ import {
   WORKPLACE_LEVEL_ZH,
   WORKPLACE_ROLE_ZH,
   WORKPLACE_SURFACE_ZH,
+  computeWeeklyMinutesPlan,
+  type PhrasebookEntry,
   type RecentAttempt,
   type WeeklyAssignment,
 } from './workplace-types';
@@ -18,6 +20,7 @@ export default function TodayView({
   role,
   practicedSet,
   recentAttempts,
+  duePhrases = [],
   weeklyAssignments,
   recommendedWeekly,
   heroScenario,
@@ -31,12 +34,14 @@ export default function TodayView({
   onOpenPhrasebook,
   onOpenProgress,
   onResumeAttempt,
+  onMarkPhraseReviewed,
 }: {
   scenarios: WorkplaceScenario[];
   profile: WorkplaceProfileData;
   role: string;
   practicedSet: Set<string>;
   recentAttempts: RecentAttempt[];
+  duePhrases?: PhrasebookEntry[];
   weeklyAssignments: WeeklyAssignment[];
   recommendedWeekly: WorkplaceScenario[];
   heroScenario: WorkplaceScenario | null;
@@ -50,6 +55,7 @@ export default function TodayView({
   onOpenPhrasebook: () => void;
   onOpenProgress: () => void;
   onResumeAttempt: (a: RecentAttempt) => void;
+  onMarkPhraseReviewed?: (id: string) => void;
 }) {
   const latest = recentAttempts[0];
   const latestScenario = latest ? scenarios.find(s => s.id === latest.scenarioId) : undefined;
@@ -57,6 +63,13 @@ export default function TodayView({
     .map(a => scenarios.find(s => s.id === a.scenarioId))
     .filter((s): s is WorkplaceScenario => Boolean(s));
   const weeklyCards = pinnedItems.length > 0 ? pinnedItems : recommendedWeekly;
+  const minutesPlan = computeWeeklyMinutesPlan(
+    profile.weeklyMinutes,
+    scenarios,
+    practicedSet,
+    profile.roleLens ?? role,
+    profile.startLevel,
+  );
 
   return (
     <div className="today-wrap">
@@ -130,7 +143,7 @@ export default function TodayView({
               <div className="weekly-head">
                 <div className="weekly-title">
                   <span className="resume-tag">{pinnedItems.length ? '本周已选' : '本周建议 3 项'}</span>
-                  <b>由浅入深循序排练</b>
+                  <b>由浅入深循序排练（按周预算 {minutesPlan.plannedMinutes} / {minutesPlan.targetMinutes} 分钟编排 {minutesPlan.items.length} 场）</b>
                 </div>
                 <button type="button" className="btn ghost sm" onClick={onOpenLibrary}>
                   去场景库筛选全部 →
@@ -148,6 +161,32 @@ export default function TodayView({
                       <button type="button" className="btn sm" onClick={() => onOpenScenario(s)}>进入排练</button>
                       <button type="button" className="btn ghost sm" onClick={() => onOpenQuickPrep(s)}>5 分钟排练</button>
                     </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {duePhrases.length > 0 && (
+            <section className="panel" aria-label="今日句库间隔复习提醒">
+              <div className="weekly-head">
+                <p className="label" style={{ margin: 0 }}>🔁 今日间隔复习 · 上会句库到期 {duePhrases.length} 句（1/3/7/14 天节奏）</p>
+                <button type="button" className="btn ghost sm" onClick={onOpenPhrasebook}>打开全部句库</button>
+              </div>
+              <div className="pb-list" style={{ marginTop: 8 }}>
+                {duePhrases.slice(0, 3).map(p => (
+                  <div className="pb-row" key={p.id}>
+                    <div className="pb-main">
+                      <b lang="en">{p.en}</b>
+                      {p.zh && <span className="pb-zh">{p.zh}</span>}
+                    </div>
+                    {onMarkPhraseReviewed && (
+                      <div className="pb-actions">
+                        <button type="button" className="btn sm" onClick={() => onMarkPhraseReviewed(p.id)}>
+                          ✓ 记住了
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
