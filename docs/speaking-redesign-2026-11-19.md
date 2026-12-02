@@ -110,7 +110,7 @@ band 描述符区间；LR/GRA 由 LLM 对转写的问题计数与严重度映射
   四科评分卡（P 不评分）、伪造引文被丢弃、drill 对比音频 ok、传输层完整。
 - 生产 runner 镜像已同步（~/.bandroom-runner-prod），下次真实提交即生效。
 - **已部署**（owner 授权 2026-11-19）：版本 `9a5f71c7-28fa-4e05-b0fa-afd089bc2652`，
-  100% 流量，https://bandroom.sunnywalden0209.workers.dev（拓扑不变：workers_dev，
+  100% 流量，https://<worker>.workers.dev（拓扑不变：workers_dev，
   无自定义域）。D1 11 个迁移全部在位（含 0010）。配置备份：
   `~/.config/bandroom/wrangler.prod-20261119-speaking-redesign.json`（600）。
   验证：MCP read_study_session 对新版本正常；部署 bundle 含评分卡 UI。

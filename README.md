@@ -90,4 +90,4 @@ Code licensed under the MIT License (see `LICENSE`). Vendored components retain 
 
 ## Privacy
 
-Per-user data is isolated in D1/R2 and never seeded from source. The repository contains no personal learner records, credentials, or operator identifiers.
+Per-user data is isolated in D1/R2 and never seeded from source. The repository contains no personal learner records, credentials, or operator identifiers. Docs use personas; see `AGENTS.md`.

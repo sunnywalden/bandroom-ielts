@@ -1,6 +1,6 @@
 # UX Phase C · 生产浏览器验收走查（2026-12-01）
 
-- 方式：owner 授权，驱动 owner 已登录 Chrome（CDP，`--remote-debugging-port` 模式）对 `https://bandroom.sunnywalden0209.workers.dev` 真实会话走查；数据面经 owner 会话 `fetch` 生产 API 交叉核验。
+- 方式：owner 授权，驱动 owner 已登录 Chrome（CDP，`--remote-debugging-port` 模式）对 `https://<worker>.workers.dev` 真实会话走查；数据面经 owner 会话 `fetch` 生产 API 交叉核验。
 - 基线：Phase C 部署 Version `617cd6f5-2d27-4551-a50a-319a7377fc8b`（`main` @ `e2e853e`）。
 - 截图与脚本：项目根 `bandroom/delivery-ux-phase-c/`（`accept-*.png`、`cdp_bridge.py`、`b`）。
 

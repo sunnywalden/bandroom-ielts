@@ -33,7 +33,7 @@ C1/C2 指标在合并后 main 上独立复核：99 包 / 92 会议 / 425 say · 
 - 部署前配置备份：`~/.config/bandroom/wrangler.prod-20261201T151115Z-ux-phase-c.json`（与 Phase B 上线配置逐字节一致，mode 600）
 - `wrangler deploy --config dist/server/wrangler.prod.json` → **EXIT=0**
 - **Current Version ID：`617cd6f5-2d27-4551-a50a-319a7377fc8b`**
-- URL：`https://bandroom.sunnywalden0209.workers.dev`（schedule `0 3 * * *` 保留）
+- URL：`https://<worker>.workers.dev`（schedule `0 3 * * *` 保留）
 
 ## 4. 生产 D1 内容发布（owner 目录，经 `/mcp` 服务令牌）
 

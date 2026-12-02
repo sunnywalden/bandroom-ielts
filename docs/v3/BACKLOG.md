@@ -86,7 +86,7 @@
 - 依赖：C1（有基线数据）。不依赖 A/B 的功能正确性，但生产上没有用户就没有任务。
 - 估算：7–9
 - 模块：`worker/index.ts`、新的 `lib/executor/`、wrangler 的 Queue 与 AI 绑定、`lib/review-tasks.ts`、`lib/workplace/content-rules.ts`、`runner/prompts/workplace_*.txt` 的 TS 副本、`runner/content_rules.py`（只读对照）、`lib/cost-ledger.ts`、`lib/quota.ts`
-- 做什么：见 [03-review-pipeline.md](03-review-pipeline.md)。第一期只领取 `context_kind='workplace'`。转写档标明 `analysisTier=transcript-only`。开始移植前提交一段 webm 与一段 mp4 的探针。Decided（2026-12-02，by Henry，决策 2）：探针失败则口语留在本机，不立项转码。决策 1：每日 ¥20，当前账号不能用 Queue 或 Workers AI 时停止云端路径，不升级账号。决策 7：保留本机 runner，`BANDROOM_EXECUTOR` 默认 `local`。
+- 做什么：见 [03-review-pipeline.md](03-review-pipeline.md)。第一期只领取 `context_kind='workplace'`。转写档标明 `analysisTier=transcript-only`。开始移植前提交一段 webm 与一段 mp4 的探针。Decided（2026-12-02，by owner，决策 2）：探针失败则口语留在本机，不立项转码。决策 1：每日 ¥20，当前账号不能用 Queue 或 Workers AI 时停止云端路径，不升级账号。决策 7：保留本机 runner，`BANDROOM_EXECUTOR` 默认 `local`。
 - 验收：该文档的五条验收，外加缺第六、七节时 `parseWorkplaceFeedback` 仍返回 `structured=true` 的回归测试。每日金额帽是 `reserveCost` 的 ¥20（micro-CNY），与 `DEFAULT_QUOTAS` 的次数帽同时生效。
 - 回滚：`BANDROOM_EXECUTOR=local`。队列里的消息不再调用模型。
 
@@ -96,7 +96,7 @@
 - 依赖：B2（否则没有包可标级别）
 - 估算：4
 - 模块：`lib/workplace/scenario.ts`、`app/workplace/page.tsx`、`app/workplace/workplace.css`、`workplace_profile`、`lib/tenant-db.ts`、`lib/dsr.ts`、`tests/workplace-content.test.mjs`
-- 做什么：`LEVELS` 增加 starter 与按级别的词数门禁。`zhMode` 持久化并接到现有 `blind|en|both`。列默认是 NULL，应用把 NULL 显示成今天的 `en`。播放速率只持久化已有的 0.85×、1×、1.15×。Decided（2026-12-02，by Henry，决策 9）：不加 0.8×。新表进入租户防护和 DSR。
+- 做什么：`LEVELS` 增加 starter 与按级别的词数门禁。`zhMode` 持久化并接到现有 `blind|en|both`。列默认是 NULL，应用把 NULL 显示成今天的 `en`。播放速率只持久化已有的 0.85×、1×、1.15×。Decided（2026-12-02，by owner，决策 9）：不加 0.8×。新表进入租户防护和 DSR。
 - 验收：starter 包通过词数门禁。刷新后 `zhMode` 与倍速仍在。没有 profile 行、或 `zh_mode` 为 NULL 的用户仍看到今天的默认 `en` 与 1×。播放器没有 0.8× 档。小测文案不含 B1 / 雅思分 / CEFR。starter 的评审每次最多指出 2 个最影响理解的语法点（[USER-NEEDS.md](USER-NEEDS.md) N7）。
 - 回滚：新字段可选。不发布 starter 包即不可见。
 
@@ -107,10 +107,10 @@
 - 估算：6–8（含撰写）
 - 模块：`lib/workplace/content/`、`lib/workplace/scenario.ts`（`SURFACES`、`ROLE_LENSES`）
 - 做什么：`engineering-manager` 与 `one-on-one`、`performance-conversation`、`stakeholder-update`，约 8 包。见 [04-b1-manager-content.md](04-b1-manager-content.md)。
-- 验收：每个新协作面至少 1 个口语任务和 1 个写作或选择题；成功标准 3–4 条可观察行为；内容规则测试通过。Decided（2026-12-02，by Henry，决策 4）：没有审校记录就不得种子，目录里看不见。
+- 验收：每个新协作面至少 1 个口语任务和 1 个写作或选择题；成功标准 3–4 条可观察行为；内容规则测试通过。Decided（2026-12-02，by owner，决策 4）：没有审校记录就不得种子，目录里看不见。
 - 回滚：不发布即不可见。已发布版本不可变，撤回靠停用目录入口而不是改历史 SHA。
 
-### D3 · 新加坡求职轨道
+### D3 · 海外（如新加坡）求职轨道
 
 - 优先级：P1
 - 依赖：D1。发布还依赖决策 4 的审校记录。
@@ -127,7 +127,7 @@
 - 估算：4–6（含撰写）
 - 模块：`lib/workplace/content/`、必要时 `SURFACES` 增加 `handoff`
 - 做什么：[05-devops-rehearsal-ielts.md](05-devops-rehearsal-ielts.md) 的约 8 包。优先复用已有 surface。
-- 验收：新包通过契约与内容规则。正文没有真实集群或客户名。Decided（2026-12-02，by Henry，决策 4）：没有审校记录就不得种子。
+- 验收：新包通过契约与内容规则。正文没有真实集群或客户名。Decided（2026-12-02，by owner，决策 4）：没有审校记录就不得种子。
 - 回滚：同 D2。
 
 ### E2 · 会前排练生成
@@ -198,7 +198,7 @@
 - 依赖：无
 - 估算：0
 - 模块：无
-- 做什么：Decided（2026-12-02，by Henry，决策 5）：维持现有入口。不排大陆实测，不改域名，不做应用内登录。选项对照仍写在 [07-access-privacy-observability.md](07-access-privacy-observability.md)，供以后单独立项时阅读，不是本方案的工作。
+- 做什么：Decided（2026-12-02，by owner，决策 5）：维持现有入口。不排大陆实测，不改域名，不做应用内登录。选项对照仍写在 [07-access-privacy-observability.md](07-access-privacy-observability.md)，供以后单独立项时阅读，不是本方案的工作。
 - 验收：本方案的变更不修改 `BANDROOM_PUBLIC_ORIGIN`、wrangler 路由或登录方式。
 - 回滚：无入口变更，无需回滚。
 

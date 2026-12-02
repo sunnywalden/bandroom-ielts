@@ -6,7 +6,7 @@
 
 ## 大陆访问（G1）
 
-Decided（2026-12-02，by Henry，决策 5）：维持现有入口。本方案不排实测，不改域名，不做应用内登录。下面的对照只留作以后单独立项时的背景，不是待选事项。
+Decided（2026-12-02，by owner，决策 5）：维持现有入口。本方案不排实测，不改域名，不做应用内登录。下面的对照只留作以后单独立项时的背景，不是待选事项。
 
 | 选项 | 优点 | 风险与限制 |
 |---|---|---|
@@ -25,7 +25,7 @@ Decided（2026-12-02，by Henry，决策 5）：维持现有入口。本方案�
 | 处理方 | 音频与文本会送到阿里云 DashScope（`dashscope.aliyuncs.com`）【代码】TTS 路由与 runner 配置。同意页是否已经写明【待核实】 | 同意页列出：Cloudflare（存储与计算）、阿里云 DashScope（语音合成与文本模型）、Workers AI（转写，仅云端化之后）。保留期沿用现有 90 天政策的产品表述，并链到导出与删除 |
 | 谁能看见录音 | 管理员默认内容不可见；跨租户读取需要审计过的 break-glass。【代码】`lib/route-guard.ts` 注释 | 同意页用一句话写明：管理员默认看不到录音，例外会留下记录 |
 | 云端化之后的数据流 | 录音今天经本机 runner 流转【文档】 | 云端执行器不再经过个人电脑。文案里写明这一变化 |
-| 数据所在地 | TTS 使用中国大陆 DashScope 接口【代码】 | Decided（2026-12-02，by Henry，决策 6）：继续这个接口，同意 v2 写明。不切换国际站点，也不做法律结论 |
+| 数据所在地 | TTS 使用中国大陆 DashScope 接口【代码】 | Decided（2026-12-02，by owner，决策 6）：继续这个接口，同意 v2 写明。不切换国际站点，也不做法律结论 |
 | 删除与导出 | `app/api/dsr`、`lib/dsr.ts`、备份已存在【代码】。导出表清单和删除步骤都 **没有** `workplace_scenarios`、`workplace_assignments`、`user_entitlements`，R2 也只列了 `speaking/` 与 `review-checkpoints/`，没有 `workplace/{userId}/`【代码核实】`lib/dsr.ts` 的 `exportDsr` 与 `speakingPrefix` | 设置页提供入口。演练的清单必须包含：用户自己的职场场景行与分配、`workplace_profile`、`learner_goals`、`user_entitlements`、R2 前缀 `workplace/{userId}/`，以及上面已有的雅思对象。全局场景表和 `access_allowlist` 是共享策略，不随某个用户删除。用户行的删除仍走 `revokeUser` 墓碑，这样白名单里留下的邮箱不能把同一个 `(iss, sub)` 再开成新租户。建这些表的同一次改动就要把它们加进导出和删除，不能等演练那一周 |
 
 ## 可观测性（G3）
