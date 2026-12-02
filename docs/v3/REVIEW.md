@@ -3,7 +3,7 @@
 - 日期：2026-12-02
 - 对象：`docs/v3/` 全套（相对基线 `4ec5f83`）
 - 方法：把设计里的认证、开通、目录、评审、删除和估算，对照 `lib/auth-adapter.ts`、`lib/tenant-identity.ts`、`lib/admin.ts`、`lib/entitlement.ts`、`lib/route-guard.ts`、`app/studio.tsx`、`app/workplace/page.tsx`、`lib/workplace/catalog.ts`、`lib/dsr.ts`、`lib/cost-ledger.ts`、`lib/quota.ts`、`lib/review-tasks.ts`
-- 规则：每条发现只停在 **Resolved**（正文或任务单已改）或 **Won't-fix**（写明不改的理由）。没有留着待定的条目。仍要 Henry 拍板的产品取舍留在 [OPEN-DECISIONS.md](OPEN-DECISIONS.md)，不在本表里悬空。
+- 规则：每条发现只停在 **Resolved**（正文或任务单已改）或 **Won't-fix**（写明不改的理由）。没有留着待定的条目。产品选择已全部记在 [OPEN-DECISIONS.md](OPEN-DECISIONS.md)，状态为 Decided（2026-12-02，by Henry）。
 
 ## 计数
 
@@ -162,10 +162,12 @@ JWT 的 `exp` / `nbf` 没有时钟偏移。现有实现是严格比较【代码�
 
 不改的理由：`suspendUser` 会抬高 revocation epoch、打断租约并作废 PAT【代码】`lib/admin.ts`。一次名单编辑不应该附带这些副作用。要停用某人，仍调用 suspend。
 
-## 评审之后仍要人决定的事
+## 产品选择
 
-这些不是未关闭的缺陷。设计已经选了安全的默认，产品上可以推翻：
+2026-12-02 Henry 把 [OPEN-DECISIONS.md](OPEN-DECISIONS.md) 的九项全部定为当时的安全默认。其中先前标成可推翻的三项现在也已关闭：
 
-- 开放决策第 2 项：音频探针失败后，口语是否另立转码项目。默认是继续用本机 runner。
-- 开放决策第 3 项：换登录方式得到 `identity_conflict` 之后，要不要做带审计的人工绑定。P0 没有这个操作。
-- 开放决策第 9 项：是否在已有的 0.85× 之外再加 0.8×。默认不加。
+- 决策 2：音频探针失败后，口语留在本机 runner，不立项转码。
+- 决策 3：换登录方式停在 `identity_conflict`。P0 没有绑定操作。
+- 决策 9：不加 0.8×。只持久化 0.85× / 1× / 1.15×。
+
+没有仍待拍板的产品项。

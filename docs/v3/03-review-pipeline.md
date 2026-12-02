@@ -37,7 +37,7 @@
 | 触发 | attempt 写完 `review_tasks` 后向 Queue 发送 `{ taskId, userId }`。`userId` 只用于和行上的 `user_id` 核对，不作为授权。Worker 增加 `queue()`。另把到期未处理或租约过期的职场任务重新入队。每日 03:00 的现有 cron 不够。 | 【代码】今天没有 queue handler。Queue 单次时长、消息大小、重试上限以 Cloudflare 文档为准【待核实：实现当日再对文档】 |
 | 领取 | 消费者只按 `taskId` 读 `review_tasks`。消息里的 `userId` 必须与行上的 `user_id` 一致，否则丢弃并 ack，不调用模型。已完成、已有回执、或 `blocked` 的任务直接 ack。新增 `claimTaskById`，复用 `fence+1`。云端使用稳定的 `cloud-executor` 标识，并且 **只领取 `context_kind='workplace'`**。雅思任务留给本机 runner。 | 现有跨租户 claim 会把雅思任务一并拿走【代码】。云端第一期不能改这条雅思路径 |
 | 本机与云端并存 | hybrid：口语任务先等 45 秒，若 `readServiceHeartbeat` 显示本机在线则留给本机（有声学分析），否则云端立即做。文字任务直接云端。没有租约就不调用 ASR 或 LLM。 | 租约与 fence 保证同一任务只有一方能 complete【代码】`lib/lease.ts`、`lib/review-tasks.ts` |
-| 口语转写 | 开工前用一段真实的 webm/opus 与一段 mp4 做一次 Workers AI 探针（算在 C2 的 7–9 人日里，大约 0.5–1 人日）。探针通过才移植提示词。解码失败使用 `failReviewTask` 的 `retryable: false`，状态变为 `blocked`【代码】该函数已区分可重试与否，不会把永久的格式错误打满 4 次。瞬态的模型 503 仍走可重试退避。探针失败则停止 C2 的口语云端化，不在这 7–9 人日里加转码服务。 | 浏览器录音优先 `audio/webm;codecs=opus`，其次 mp4、ogg【代码】`app/speaking-recorder.tsx` 第 31 行。Worker 里没有 ffmpeg |
+| 口语转写 | 开工前用一段真实的 webm/opus 与一段 mp4 做一次 Workers AI 探针（算在 C2 的 7–9 人日里，大约 0.5–1 人日）。探针通过才把口语评审放到云端，并标明未做声学分析。解码失败使用 `failReviewTask` 的 `retryable: false`，状态变为 `blocked`【代码】。瞬态的模型 503 仍走可重试退避。Decided（2026-12-02，by Henry，决策 2）：探针失败则口语留在本机 runner，不立项转码。本机在线时的声学分析仍然保留（决策 7）。 | 浏览器录音优先 `audio/webm;codecs=opus`，其次 mp4、ogg【代码】`app/speaking-recorder.tsx` 第 31 行。Worker 里没有 ffmpeg |
 | 口语评审 | 用转写文本 + 任务成功标准调用 Qwen 文本模型。提示词来自 `runner/prompts/workplace_*.txt`（五个文件合计 16873 字节）。云端变体写明不做声学韵律断言。 | 【代码核实】原稿「约 17 KB」与字节数相符。诚实性规则见 `lib/workplace/content-rules.ts` |
 | 校验 | 移植 `runner/content_rules.py` 的 `workplace_criteria_gaps`。TS 已有 `workplaceContentViolation`，注释写明与 runner 镜像，但 **没有** criteria-gap 函数【代码核实】。同一批样例，Python 与 TS 结论必须相同。 | `lib/workplace/content-rules.ts` 约第 47 行 |
 | 失败与重试 | 可重试失败走 `failReviewTask` 退避；4 次后 `needs_attention`。格式错误等永久失败立刻 `blocked`。界面把这两种都说成「录音已保存」。Queue 再次投递时，若同一 fence 已经记过「模型已调用」，不再次 `reserveCost`、也不再打模型。 | 【代码】`lib/review-tasks.ts` 的 `retryable` 参数 |
@@ -61,8 +61,8 @@
 |---|---|---|
 | 单次文字评审 | 约 ¥0.05 | `text_cost_cny`【代码】尚未与账单核对 |
 | 单次口语评审 | 约 ¥0.20（旧音频模型路径）；转写档应更低 | `audio_cost_cny`【代码】。Whisper 单价来自 Cloudflare 文档计价推算，不是本仓库测量 |
-| 每月量级 | 两位使用者合计大约在 ¥60–100 以内 | 按单价线性推算【推断】。每日 ¥20 上限可保留为熔断 |
-| Cloudflare 侧 | Queue 与 Workers AI 按量。这个量级预计可忽略；账号是否必须付费计划【待核实】 | 见 [OPEN-DECISIONS.md](OPEN-DECISIONS.md) |
+| 每月量级 | 两位使用者合计大约在 ¥60–100 以内 | 按单价线性推算【推断】。每日熔断已定为 ¥20（决策 1） |
+| Cloudflare 侧 | Queue 与 Workers AI 按量。这个量级预计可忽略 | Decided（2026-12-02，by Henry，决策 1）：不升级账号。当前账号不能用 Queue 或 Workers AI 时，云端路径停止 |
 
 ## 验收、回滚、工作量
 
