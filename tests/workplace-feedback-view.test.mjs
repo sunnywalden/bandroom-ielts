@@ -153,3 +153,27 @@ test("summarizeWorkplaceProgress aggregates observable attempts and subjective r
   assert.equal(summary.bySurface[0].latestReadiness, "not_ready");
   assert.equal(summary.bySurface[1].observed, 3);
 });
+
+test("parseWorkplaceFeedback handles transcript-only feedback omitting sections 6 and 7 cleanly", () => {
+  const criteria = ["用一句话说明延迟原因", "给出明确的新时间点"];
+  const raw = [
+    "（一）任务成功标准观察",
+    "- 用一句话说明延迟原因：已观察到 — 清楚说明了接口限流导致的阻塞。",
+    "- 给出明确的新时间点：部分观察到 — 提到了今天下午，但缺少具体时间。",
+    "（二）原文精准引用",
+    "\"The payment webhook is throttled so we will finish it this afternoon.\"",
+    "（三）更地道的团队替代表达（2-3 句）",
+    "\"The payment webhook hit rate limits, so I am aiming for 4 PM SGT to wrap this up.\"",
+    "（四）为什么这样更好",
+    "把抽象的“下午”换成明确时刻，减少跨时区追问。",
+    "（五）下一步只练这一件事",
+    "重练结尾一句：\"I'll post an update by 4 PM SGT.\"",
+  ].join("\n");
+  const parsed = parseWorkplaceFeedback(raw, criteria);
+  assert.equal(parsed.structured, true);
+  assert.equal(parsed.criteria.length, 2);
+  assert.equal(parsed.criteria[0].state, "observed");
+  assert.equal(parsed.criteria[1].state, "partial");
+  assert.equal(parsed.selfListen.length, 0);
+  assert.equal(parsed.disclosures.length, 0);
+});

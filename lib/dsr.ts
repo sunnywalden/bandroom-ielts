@@ -48,6 +48,7 @@ export type DsrExport = {
     prefixes: string[];
     speaking: DsrObject[];
     reviewCheckpoints: DsrObject[];
+    workplace?: DsrObject[];
   };
   disclosures: string[];
 };
@@ -61,6 +62,11 @@ export type DsrDeleteManifest = {
   teacher_feedback: number;
   teacher_lessons: number;
   learner_states: number;
+  workplace_scenarios: number;
+  workplace_assignments: number;
+  workplace_profile: number;
+  learner_goals: number;
+  user_entitlements: number;
   personal_calibration: number;
   calibration_candidates: number;
   calibration_events: number;
@@ -71,7 +77,7 @@ export type DsrDeleteManifest = {
   user_tokens_revoked: number;
   tombstoned: boolean;
   pseudonymized: { analysis_events: number };
-  r2: { speaking: number; reviewCheckpoints: number };
+  r2: { speaking: number; reviewCheckpoints: number; workplace: number };
   finishedAt: string;
   disclosure: string;
 };
@@ -85,6 +91,7 @@ export type DsrDeleteResult = {
 const encodeUser = (userId: string) => encodeURIComponent(userId);
 const speakingPrefix = (userId: string) => `speaking/${encodeUser(userId)}/`;
 const checkpointPrefix = (userId: string) => `review-checkpoints/${encodeUser(userId)}/`;
+const workplacePrefix = (userId: string) => `workplace/${encodeUser(userId)}/`;
 
 async function rows(db: DsrDb, query: string, ...params: unknown[]): Promise<DsrRow[]> {
   const result = await db.$client.prepare(query).bind(...params).all();
@@ -138,6 +145,14 @@ export async function exportDsr(db: DsrDb, bucket: R2Bucket, userId: string): Pr
     // Legacy singleton heartbeat rows carry an owner; they are tenant data too.
     scheduler_heartbeats: await rows(db,
       "SELECT * FROM scheduler_heartbeats WHERE owner_user_id=? ORDER BY automation_id", userId),
+    workplace_scenarios: await rows(db,
+      "SELECT * FROM workplace_scenarios WHERE user_id=? ORDER BY id,version", userId),
+    workplace_assignments: await rows(db,
+      "SELECT * FROM workplace_assignments WHERE user_id=? ORDER BY week_key,scenario_id", userId),
+    workplace_profile: await rows(db, "SELECT * FROM workplace_profile WHERE user_id=?", userId),
+    learner_goals: await rows(db, "SELECT * FROM learner_goals WHERE user_id=?", userId),
+    user_entitlements: await rows(db,
+      "SELECT * FROM user_entitlements WHERE user_id=? ORDER BY feature", userId),
     // Identity only. user_tokens/invites are intentionally absent: a DSR bundle
     // must never carry token hashes, invite codes or signing material.
     users: await rows(db,
@@ -145,9 +160,10 @@ export async function exportDsr(db: DsrDb, bucket: R2Bucket, userId: string): Pr
       "consent_version,consent_at,revoked_at,created_at,updated_at FROM users WHERE user_id=?", userId),
   };
 
-  const [speaking, reviewCheckpoints] = await Promise.all([
+  const [speaking, reviewCheckpoints, workplace] = await Promise.all([
     listObjects(bucket, speakingPrefix(userId)),
     listObjects(bucket, checkpointPrefix(userId)),
+    listObjects(bucket, workplacePrefix(userId)),
   ]);
 
   return {
@@ -156,9 +172,10 @@ export async function exportDsr(db: DsrDb, bucket: R2Bucket, userId: string): Pr
     userId,
     tables,
     r2: {
-      prefixes: [speakingPrefix(userId), checkpointPrefix(userId)],
+      prefixes: [speakingPrefix(userId), checkpointPrefix(userId), workplacePrefix(userId)],
       speaking,
       reviewCheckpoints,
+      workplace,
     },
     disclosures: [
       "Audio is represented by an object manifest (key, size, etag); recording bytes are not embedded.",
@@ -174,7 +191,7 @@ type DeleteCursor = {
   startedAt: number;
   steps: Record<string, boolean>;
   counts: Record<string, number>;
-  r2: { speaking: PrefixCursor; reviewCheckpoints: PrefixCursor };
+  r2: { speaking: PrefixCursor; reviewCheckpoints: PrefixCursor; workplace: PrefixCursor };
 };
 
 function initialCursor(): DeleteCursor {
@@ -186,6 +203,7 @@ function initialCursor(): DeleteCursor {
     r2: {
       speaking: { done: false, count: 0 },
       reviewCheckpoints: { done: false, count: 0 },
+      workplace: { done: false, count: 0 },
     },
   };
 }
@@ -203,6 +221,7 @@ function normalizeCursor(raw: unknown): DeleteCursor {
     r2: {
       speaking: { ...base.r2.speaking, ...(value.r2?.speaking ?? {}) },
       reviewCheckpoints: { ...base.r2.reviewCheckpoints, ...(value.r2?.reviewCheckpoints ?? {}) },
+      workplace: { ...base.r2.workplace, ...(value.r2?.workplace ?? {}) },
     },
   };
 }
@@ -218,6 +237,11 @@ function buildManifest(cursor: DeleteCursor, finishedAt: number): DsrDeleteManif
     teacher_feedback: count("teacherFeedback"),
     teacher_lessons: count("teacherLessons"),
     learner_states: count("learnerStates"),
+    workplace_scenarios: count("workplaceScenarios"),
+    workplace_assignments: count("workplaceAssignments"),
+    workplace_profile: count("workplaceProfile"),
+    learner_goals: count("learnerGoals"),
+    user_entitlements: count("userEntitlements"),
     personal_calibration: count("personalCalibration"),
     calibration_candidates: count("calibrationCandidates"),
     calibration_events: count("calibrationEvents"),
@@ -231,6 +255,7 @@ function buildManifest(cursor: DeleteCursor, finishedAt: number): DsrDeleteManif
     r2: {
       speaking: Number(cursor.r2.speaking.count ?? 0),
       reviewCheckpoints: Number(cursor.r2.reviewCheckpoints.count ?? 0),
+      workplace: Number(cursor.r2.workplace.count ?? 0),
     },
     finishedAt: new Date(finishedAt).toISOString(),
     disclosure: DELETION_DISCLOSURE,
@@ -351,6 +376,11 @@ export async function runDsrDelete(
     await step("teacherFeedback", "DELETE FROM teacher_feedback WHERE user_id=?", userId);
     await step("teacherLessons", "DELETE FROM teacher_lessons WHERE user_id=?", userId);
     await step("learnerStates", "DELETE FROM learner_states WHERE user_id=?", userId);
+    await step("workplaceScenarios", "DELETE FROM workplace_scenarios WHERE user_id=?", userId);
+    await step("workplaceAssignments", "DELETE FROM workplace_assignments WHERE user_id=?", userId);
+    await step("workplaceProfile", "DELETE FROM workplace_profile WHERE user_id=?", userId);
+    await step("learnerGoals", "DELETE FROM learner_goals WHERE user_id=?", userId);
+    await step("userEntitlements", "DELETE FROM user_entitlements WHERE user_id=?", userId);
     await step("personalCalibration", "DELETE FROM personal_calibration WHERE user_id=?", userId);
     await step("calibrationCandidates", "DELETE FROM calibration_candidates WHERE user_id=?", userId);
     await step("calibrationEvents", "DELETE FROM calibration_events WHERE user_id=?", userId);
@@ -370,6 +400,7 @@ export async function runDsrDelete(
     //     data and must never be touched by a tenant deletion.
     await deletePrefix(bucket, speakingPrefix(userId), cursor.r2.speaking, save);
     await deletePrefix(bucket, checkpointPrefix(userId), cursor.r2.reviewCheckpoints, save);
+    await deletePrefix(bucket, workplacePrefix(userId), cursor.r2.workplace, save);
 
     // 18. Revoke bearer credentials. UPDATE (not delete) keeps the audit-able
     //     row while making every token unusable.

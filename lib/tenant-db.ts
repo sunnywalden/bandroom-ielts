@@ -55,6 +55,8 @@ export const TENANT_TABLES = new Set([
   "user_usage_daily", "tenant_metrics_daily", "user_entitlements",
   // V2 workplace track (per-user, mirror teacher_lessons).
   "workplace_scenarios", "workplace_assignments",
+  // V3 P1 per-user tables.
+  "workplace_profile", "learner_goals",
 ]);
 // Indirectly isolated: protected by joining review_tasks on user_id.
 const INDIRECT_TABLES = new Set(["analysis_artifacts"]);

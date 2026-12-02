@@ -1,6 +1,6 @@
 import { parseScenario } from "@/lib/workplace/scenario";
 import { seedGlobalScenarios } from "@/lib/workplace/global-catalog";
-import { workplaceContent } from "@/lib/workplace/content";
+import { seedableWorkplaceContent } from "@/lib/workplace/content";
 import { requireAdminScope } from "@/lib/route-guard";
 import { crossOrigin, json } from "../../shared";
 
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   if (auth instanceof Response) return auth;
 
   try {
-    const scenarios = await Promise.all(workplaceContent.map(entry => parseScenario(entry)));
+    const scenarios = await Promise.all(seedableWorkplaceContent.map(entry => parseScenario(entry)));
     const result = await seedGlobalScenarios(scenarios);
     return json({ count: scenarios.length, ...result });
   } catch (error) {

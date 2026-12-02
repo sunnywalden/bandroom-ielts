@@ -489,3 +489,39 @@ export const workplaceScenariosGlobal = sqliteTable("workplace_scenarios_global"
   uniqueIndex("wsg_sha").on(table.sha256),
   index("wsg_surface").on(table.surface, table.roleLens),
 ]);
+
+// V3 D1: per-user workplace profile (zh_mode stays NULL until onboarding/settings
+// explicitly sets 'all' | 'tap' | 'off'; playback_rate only stores 0.85 | 1 | 1.15).
+export const workplaceProfile = sqliteTable("workplace_profile", {
+  userId: text("user_id").primaryKey(),
+  roleLens: text("role_lens"),
+  startLevel: text("start_level"),
+  zhMode: text("zh_mode"),
+  playbackRate: real("playback_rate").notNull().default(1.0),
+  weeklyMinutes: integer("weekly_minutes"),
+  targetDate: text("target_date"),
+  onboardedAt: integer("onboarded_at"),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+// V3 E3: per-user IELTS goals. Absent row falls back to app/goals.ts constants.
+export const learnerGoals = sqliteTable("learner_goals", {
+  userId: text("user_id").primaryKey(),
+  exam: text("exam").notNull().default("Academic"),
+  listening: real("listening").notNull().default(8.5),
+  reading: real("reading").notNull().default(9.0),
+  writing: real("writing").notNull().default(8.5),
+  speaking: real("speaking").notNull().default(7.5),
+  overall: real("overall").notNull().default(8.5),
+  targetDate: text("target_date"),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+// V3 C2: persistent circuit breaker for the cloud review executor across isolates.
+export const executorCircuitState = sqliteTable("executor_circuit_state", {
+  name: text("name").primaryKey(),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  openUntil: integer("open_until"),
+  lastError: text("last_error"),
+  updatedAt: integer("updated_at").notNull(),
+});

@@ -72,6 +72,16 @@ export const WORKPLACE_SURFACE_ZH: Record<string, string> = {
   escalation: '风险升级与延期', 'stakeholder-pushback': '干系人推回与博弈', 'release-gate': '发布 Go/No-Go 门禁',
   'customer-discovery': '用户访谈与体感复盘', facilitation: '会议控场与打断', 'dependency-sync': '跨组依赖协商',
   'metric-storytelling': '数据与实验叙事',
+  // V3 P1 surfaces (D2/D3/E1)
+  'one-on-one': '1:1 管理沟通',
+  'performance-conversation': '绩效校准与反馈',
+  'stakeholder-update': '高管与干系人同步',
+  'self-intro': '英文自我介绍',
+  'interview-recruiter-screen': 'HR 初筛通话',
+  'interview-behavioral': '行为面试 (STAR)',
+  'interview-technical-explain': '技术架构深挖',
+  'offer-negotiation': 'Offer 与定级沟通',
+  handoff: 'On-call 值班交接',
 };
 
 export type WeeklyAssignment = {
@@ -97,6 +107,7 @@ export function recommendWeeklyPack<T extends { id: string; roleLens: string; le
   scenarios: T[],
   role: string,
   practicedIds: Set<string>,
+  preferredStartLevel?: string | null,
 ): T[] {
   const pool = role && role !== 'all'
     ? scenarios.filter(s => s.roleLens === role)
@@ -125,7 +136,36 @@ export const WORKPLACE_ROLE_ZH: Record<string, string> = {
   fullstack: '全栈工程师', architect: '架构师', qa: '测试工程', pm: '产品经理', designer: 'UI 设计师',
   frontend: '前端工程师', backend: '后端工程师', devops: 'DevOps 工程师',
   'project-manager': '项目经理', 'product-manager': '产品经理',
+  'engineering-manager': '研发经理 (EM)', 'job-seeker': '求职面试',
 };
+
+export const WORKPLACE_LEVEL_ZH: Record<string, string> = {
+  starter: '零基础热身',
+  foundation: '入门',
+  working: '进阶',
+  advanced: '高阶',
+};
+
+export const WORKPLACE_ROLE_CHIPS: { key: string; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'frontend', label: '前端' },
+  { key: 'backend', label: '后端' },
+  { key: 'fullstack', label: '全栈' },
+  { key: 'qa', label: '测试' },
+  { key: 'devops', label: 'DevOps' },
+  { key: 'project-manager', label: '项目经理' },
+  { key: 'product-manager', label: '产品经理' },
+  { key: 'engineering-manager', label: '研发经理' },
+  { key: 'job-seeker', label: '求职面试' },
+];
+
+export const WORKPLACE_LEVEL_CHIPS: { key: string; label: string }[] = [
+  { key: 'all', label: '全部难度' },
+  { key: 'starter', label: '零基础热身' },
+  { key: 'foundation', label: '入门' },
+  { key: 'working', label: '进阶' },
+  { key: 'advanced', label: '高阶' },
+];
 
 export type SurfaceProgressRow = {
   surface: string;

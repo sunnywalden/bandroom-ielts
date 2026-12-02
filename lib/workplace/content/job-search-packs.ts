@@ -1,0 +1,1075 @@
+// V3 D3: Job Search Interview & Career Writing packs (16 scenarios: 10 interview + 6 writing,
+// gated by editorial review manifest per Decision 4).
+// Synthetic engineering job-search drills for Singapore & cross-border tech roles:
+// strictly generic technical contexts, zero personal info, zero salary/visa specifics, zero IELTS/CEFR wording.
+import type { ScenarioInput } from "../scenario";
+
+export const jobSearchPacks: ScenarioInput[] = [
+  // ---- 10 Interview Packs ----
+  {
+    id: "self-intro-job-seeker",
+    version: "v1",
+    surface: "self-intro",
+    roleLens: "job-seeker",
+    level: "foundation",
+    tags: ["job-search", "sg"],
+    estMinutes: 5,
+    situation: {
+      zh: "英文自我介绍开场（60–90 秒）：面试官刚打完招呼问 'Could you walk me through your background?'。不要按简历从头念流水账，练出「当前定位 + 2 个代表项目结果 + 为什么匹配该团队方向」。",
+      en: "90-second recruiter or hiring-manager self-intro: answer 'Walk me through your background' by highlighting current engineering focus, two concrete systems delivered, and why this team scope fits.",
+    },
+    phraseBank: [
+      ["Right now I focus on …", "目前我主要专注于…"],
+      ["The project that best represents my impact is …", "最能体现我工程产出的项目是…"],
+      ["What excites me about this team is …", "我对贵团队最感兴趣的方向是…"],
+    ],
+    collocations: [
+      ["production reliability", "线上稳定性"],
+      ["end-to-end ownership", "端到端负责"],
+      ["cross-team collaboration", "跨团队协作"],
+    ],
+    registerLadders: [
+      {
+        direct: "I graduated in 2019 and then worked at company A and B.",
+        softened: "I have six years of backend experience across payments and APIs.",
+        diplomatic: "I'm a backend engineer with six years building high-throughput APIs. Most recently I redesigned our webhook pipeline to cut retry storms in half, and I'm looking to bring that reliability focus to a regional platform team.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "spoken-turn",
+        brief: "Deliver a crisp 60–90s self-introduction covering role focus, 2 concrete engineering examples, and interest in the role.",
+        timeLimitSec: 90,
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "What breaks a 90-second interview self-introduction most often?",
+        choices: [
+          "Highlighting two recent projects cleanly.",
+          "Listing every school module and old job chronologically without tying them to the role.",
+          "Pausing clearly between your past experience and your interest in the team.",
+        ],
+        answer: 1,
+        why: "按编年史从头念简历会浪费前 45 秒黄金注意力，面试官更想立刻听懂你最近解决过什么级别的工程问题。",
+      },
+    ],
+    successCriteria: [
+      "开头 15 秒内明确个人技术定位",
+      "用真实项目或具体工程结果支撑而非空泛形容词",
+      "结尾自然衔接到应聘团队的方向",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+  {
+    id: "self-intro-platform-job-seeker",
+    version: "v1",
+    surface: "self-intro",
+    roleLens: "job-seeker",
+    level: "working",
+    tags: ["job-search", "sg"],
+    estMinutes: 6,
+    situation: {
+      zh: "资深/架构向开场追问：对方确认完背景后，追问你为什么看重分布式工程文化或产品稳定性阶段的机会，用诚实、正面、不贬低前雇主的口吻回答。",
+      en: "Hiring-manager opening probe: explain your motivation for moving cleanly — frame around scale challenges, engineering rigor, and ownership scope without criticizing current or past teams.",
+    },
+    phraseBank: [
+      ["I learned a lot owning …, and now I want deeper exposure to …", "在负责…的过程中我收获很大，现在希望能更深入…"],
+      ["I am drawn to teams that treat reliability as a first-class feature.", "我很看重把系统可靠性当作核心特性的团队。"],
+      ["Where does your platform team spend most of its engineering energy this year?", "今年贵平台团队主要把工程精力投在哪一块？"],
+    ],
+    collocations: [
+      ["technical depth", "技术深度"],
+      ["platform maturity", "平台成熟度"],
+      ["honest framing", "坦诚积极的表达"],
+    ],
+    registerLadders: [
+      {
+        direct: "My current team has too much tech debt and poor management.",
+        softened: "I want a better engineering environment.",
+        diplomatic: "My current team shipped fast from zero to one, and now I'm looking to work on multi-region reliability and larger platform scale.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "meeting",
+        title: "Hiring manager intro + motivation check",
+        setting: "First 5 minutes of a remote hiring manager screen.",
+        roles: [
+          { key: "hm", label: "Hiring Manager (模拟)" },
+          { key: "eng", label: "Panel Peer (模拟)" },
+          { key: "learner", label: "You · Candidate" },
+        ],
+        turns: [
+          {
+            kind: "say",
+            role: "hm",
+            move: "open",
+            en: "Thanks for carving out time to speak with us today. Before we move into architecture questions, I would love to hear briefly how you summarize your recent focus and what kind of engineering culture you hope to step into next.",
+            zh: "谢谢今天抽出时间参加面试。进入架构题前，想听你简要概括近期的技术重心，以及下一步期待加入怎样的工程团队。",
+          },
+          {
+            kind: "act",
+            expect: "update",
+            brief: "State your recent domain focus, one signature engineering contribution, and positive motivation for joining a regional engineering team.",
+            timeLimitSec: 60,
+            focus: ["正面表达求职动机", "点明工程复杂度契合点", "不贬低过往雇主"],
+          },
+          {
+            kind: "say",
+            role: "eng",
+            move: "question",
+            to: "learner",
+            en: "Because our platform engineers collaborate closely across Singapore and distributed regional squads every week, what specific async documentation or review habits have worked best for you on multi-team projects?",
+            zh: "由于我们平台工程师每周都要和新加坡本地以及跨区域分散团队紧密协作，在过往跨组项目中，你用过哪些最有效的异步文档或评审习惯？",
+          },
+          {
+            kind: "act",
+            expect: "answer",
+            brief: "Share 1 concrete async collaboration habit (e.g., written RFCs, concise Slack updates with clear asks).",
+            timeLimitSec: 40,
+            focus: ["给出具体异步习惯例子"],
+          },
+          {
+            kind: "say",
+            role: "hm",
+            move: "close",
+            en: "Clear written RFC proposals and structured timeboxed updates match very well with how our engineering organization coordinates releases here. Let's transition into the system design portion next.",
+            zh: "清晰的书面提案和结构化限时同步与我们研发团队日常发布协作习惯非常契合。接下来我们进入系统设计环节。",
+          },
+        ],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "How should you answer 'Why are you exploring new roles?' in an international engineering screen?",
+        choices: [
+          "Focus strictly on problems at your current employer.",
+          "Highlight what you built well, what domain complexity you want next, and zero negativity.",
+          "Say you have no preference at all.",
+        ],
+        answer: 1,
+        why: "谈「往哪走、追求什么复杂度」而不是「逃离什么糟糕环境」，最能建立职业信任感。",
+      },
+    ],
+    successCriteria: [
+      "求职动机聚焦于成长与技术作用域而非抱怨",
+      "用具体异步协作案例证明跨时区沟通能力",
+      "语言简洁自信且不夸大事实",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+  {
+    id: "interview-recruiter-screen-job-seeker",
+    version: "v1",
+    surface: "interview-recruiter-screen",
+    roleLens: "job-seeker",
+    level: "foundation",
+    tags: ["job-search", "sg"],
+    estMinutes: 5,
+    situation: {
+      zh: "HR 初筛 15 分钟快速通话：用简短清晰的英文确认两件事——你的主力技术栈/项目经验与职位需求如何对应，以及期待的面试流程与时间窗口。",
+      en: "Recruiter phone screen: match your core stack and domain impact cleanly to the job spec, and confirm notice timeline and next steps politely.",
+    },
+    phraseBank: [
+      ["Looking at the job spec, the closest match in my background is …", "对照职位要求，我最匹配的一块经验是…"],
+      ["My notice period is … once confirmed.", "确定后我的交接周期大约是…"],
+      ["What are the main interview stages from here?", "接下来具体的面试轮次大致有哪些？"],
+    ],
+    collocations: [
+      ["core stack", "核心技术栈"],
+      ["notice period", "交接/离职通知期"],
+      ["next interview step", "下一轮面试安排"],
+    ],
+    registerLadders: [
+      {
+        direct: "I know Go and TypeScript. When is the next interview?",
+        softened: "I have Go and TypeScript experience. What's the interview process?",
+        diplomatic: "Looking at your backend requirements, my Go API and queue reliability work maps closely. Once everything aligns, what does the technical interview loop look like?",
+      },
+    ],
+    tasks: [
+      {
+        kind: "spoken-turn",
+        brief: "Connect 2 items from your experience to a generic backend/fullstack job requirement, then ask 1 clean question about the interview process (45s).",
+        timeLimitSec: 45,
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "Why ask a focused process question at the end of a recruiter screen?",
+        choices: [
+          "To demand an offer immediately.",
+          "To clarify interview formats (live coding, system design, behavioral) so you can prepare targeted examples.",
+          "Recruiters prefer zero questions.",
+        ],
+        answer: 1,
+        why: "向 HR 确认后续考核形式与重点，能让技术面与行为面准备更有针对性。",
+      },
+    ],
+    successCriteria: [
+      "点明核心经验与岗位描述的对应关系",
+      "表达清晰且不堆砌无关术语",
+      "自然礼貌地确认后续面试安排与考察形式",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+  {
+    id: "interview-recruiter-screen-cross-team-job-seeker",
+    version: "v1",
+    surface: "interview-recruiter-screen",
+    roleLens: "job-seeker",
+    level: "working",
+    tags: ["job-search", "sg"],
+    estMinutes: 6,
+    situation: {
+      zh: "HR 深入确认英文协作经历：当对方问 'Have you worked in an English-speaking environment before?' 时，避免心虚道歉（比如连说 'Sorry my English is bad'），用具体英文文档、代码评审或跨组同步经验直接作答。",
+      en: "Recruiter screen probe on English collaboration: answer confidently without self-deprecating apologies — cite real written PR reviews, RFC docs, or cross-timezone meetings you run in English.",
+    },
+    phraseBank: [
+      ["In my day-to-day work, written PR reviews, architecture RFCs, and bug tickets are all in English.", "日常工作里我的 PR 评论、架构 RFC 和工单全用英文写。"],
+      ["For live discussions, I keep points concise and recap action items in writing afterward.", "实时口头讨论时我先讲结论，会后再书面复盘待办防止误解。"],
+      ["I'm comfortable clarifying questions directly when accents or fast speech come up.", "遇到口音或语速快时，我会直接礼貌复述确认，不猜着往下做。"],
+    ],
+    collocations: [
+      ["written follow-up", "书面跟进复盘"],
+      ["active confirmation", "主动复述确认"],
+      ["day-to-day collaboration", "日常工作协作"],
+    ],
+    registerLadders: [
+      {
+        direct: "Sorry, my spoken English is not very good, I mostly read docs.",
+        softened: "I read English fine and I'm practicing speaking.",
+        diplomatic: "My PR reviews and RFCs are written in English daily. In live meetings across time zones, I pair concise spoken updates with short written recaps to make sure nothing gets lost.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "spoken-turn",
+        brief: "Answer how you collaborate in English across engineering teams without apologizing for your English (45s).",
+        timeLimitSec: 45,
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "Why avoid saying 'Sorry my English is terrible' to a recruiter or interviewer?",
+        choices: [
+          "Self-deprecation undermines confidence in your communication habits before the listener even judges for themselves.",
+          "It violates privacy rules.",
+          "It is considered overly formal.",
+        ],
+        answer: 0,
+        why: "自我贬低会先入为主拉低沟通信心；展示「书面确认 + 主动澄清」的工作方法更体现专业度。",
+      },
+    ],
+    successCriteria: [
+      "不出现自我贬低或为英语道歉",
+      "列举至少 2 类英文工程协作产物",
+      "展示用书面复盘保障沟通准确度的习惯",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+  {
+    id: "interview-behavioral-conflict-job-seeker",
+    version: "v1",
+    surface: "interview-behavioral",
+    roleLens: "job-seeker",
+    level: "working",
+    tags: ["job-search", "sg", "behavioral"],
+    estMinutes: 7,
+    situation: {
+      zh: "经典行为面试题（STAR）：'Tell me about a time you disagreed with a teammate or manager on a technical approach.' 展示你能用数据做折中验证、听取反方顾虑并推进一致落地，而不是事后证明「我对他错」。",
+      en: "Behavioral STAR interview: describe a real technical disagreement cleanly — explain what the other view protected, how you tested options objectively, and what shipped.",
+    },
+    phraseBank: [
+      ["The disagreement wasn't personal; we differed on risk vs delivery speed.", "分歧不在个人立场，而在于风险控制与交付速度的取舍。"],
+      ["To break the tie objectively, I proposed a 1-day benchmark on …", "为了用事实拍板，我提议花一天对…做基准测试。"],
+      ["In the end, we adopted a hybrid plan that kept their safety guardrails.", "最后我们采用折中方案，保留了对方的安全护栏。"],
+    ],
+    collocations: [
+      ["disagree and commit", "有保留但一致推进"],
+      ["shared evidence", "共同可核验的证据"],
+      ["mutual constraint", "双方各自守住的约束"],
+    ],
+    registerLadders: [
+      {
+        direct: "He wanted a messy cache, I proved him wrong.",
+        softened: "We disagreed on caching, and my prototype worked better.",
+        diplomatic: "My peer prioritized simplicity while I worried about cache stampedes at peak load. I built a small load benchmark so we could compare tail latency together, and we settled on a bounded cache with fallback.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "meeting",
+        title: "Behavioral deep-dive on disagreement",
+        setting: "45-minute engineering values / behavioral round.",
+        roles: [
+          { key: "int1", label: "Staff Interviewer (模拟)" },
+          { key: "int2", label: "EM Shadow (模拟)" },
+          { key: "learner", label: "You · Candidate" },
+        ],
+        turns: [
+          {
+            kind: "say",
+            role: "int1",
+            move: "open",
+            en: "Let's explore how you work through technical tension on a team. Tell us about a real project where you strongly disagreed with a peer or manager on architecture or scope, and walk through what you actually did next.",
+            zh: "我们聊一下你在团队技术分歧中的应对方式。请分享一个真实案例：你和同事或经理在架构或范围取舍上有过明显意见不同，你当时具体采取了哪些推进动作。",
+          },
+          {
+            kind: "act",
+            expect: "update",
+            brief: "Walk through S-T-A-R concisely (~60s): state the context, articulate the other person's valid concern, what you tested, and the result.",
+            timeLimitSec: 75,
+            focus: ["先说明对方观点也有合理性", "讲清客观验证动作 (Action)", "给出落地结果"],
+          },
+          {
+            kind: "say",
+            role: "int2",
+            move: "question",
+            to: "learner",
+            en: "Stepping back and looking at how that disagreement played out over the quarter, what concrete step would you approach differently if your team hit that same situation again next month?",
+            zh: "回头看整个季度那件事的后续发展，如果下个月团队再次遇到同样的分歧局面，你会在哪一步换一种具体做法？",
+          },
+          {
+            kind: "act",
+            expect: "answer",
+            brief: "Give one honest reflection (e.g., aligning criteria before writing prototype code) — keep it grounded and constructive.",
+            timeLimitSec: 40,
+            focus: ["给出一条真诚可复盘的改进点"],
+          },
+          {
+            kind: "say",
+            role: "int1",
+            move: "close",
+            en: "Agreeing on measurable evaluation criteria before jumping straight into prototype code saves significant team friction. Thank you for walking through both engineering perspectives fairly.",
+            zh: "在急着写原型代码之前先对齐可衡量的评估准则确实能大幅减少团队摩擦。非常感谢你如此客观地还原了双方考量。",
+          },
+        ],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "What earns highest signal in a conflict STAR answer?",
+        choices: [
+          "Proving your teammate had weak engineering judgment.",
+          "Explaining why the other viewpoint made sense in context and how you resolved it through shared data or criteria.",
+          "Saying you never have disagreements.",
+        ],
+        answer: 1,
+        why: "能公平复述对方合理诉求并靠共同证据收敛分歧，比证明自己永远正确更有资深工程师信号。",
+      },
+    ],
+    successCriteria: [
+      "客观呈现分歧双方的真实工程考量",
+      "清晰说出自己主动提出的验证或折中动作",
+      "给出真实结果与一条真诚复盘",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+  {
+    id: "interview-behavioral-failure-job-seeker",
+    version: "v1",
+    surface: "interview-behavioral",
+    roleLens: "job-seeker",
+    level: "working",
+    tags: ["job-search", "sg", "behavioral"],
+    estMinutes: 6,
+    situation: {
+      zh: "行为面试高频题：'Tell me about a mistake or production incident you owned.' 最忌把“缺点”伪装成优点（如“我太追求完美”），或把错全推给外部流程。练出诚实担责 + 根因排查 + 建起防止复发的系统护栏。",
+      en: "Behavioral failure / incident question: own a genuine technical mistake plainly, describe immediate mitigation, and highlight the structural guardrail built afterward.",
+    },
+    phraseBank: [
+      ["That incident was on a migration I shipped without a canary limit.", "那次故障出在我发起的一场没设灰度限流的迁移。"],
+      ["First I rolled back within 6 minutes to stop user impact.", "我先在 6 分钟内回滚止血，停住对用户的影响。"],
+      ["Afterward I turned the lesson into an automated CI check so no one repeats it.", "事后我把教训做成自动化 CI 检查，防止任何人再踩一次。"],
+    ],
+    collocations: [
+      ["clean ownership", "干脆认责不甩锅"],
+      ["mitigate first", "先止血降级"],
+      ["systemic guardrail", "系统级防错护栏"],
+    ],
+    registerLadders: [
+      {
+        direct: "QA missed my bug and staging broke.",
+        softened: "There was a bug in my migration and it slowed down production.",
+        diplomatic: "I pushed an unindexed lookup that spiked DB CPU during peak traffic. I rolled it back in five minutes, added the composite index, and wired query-plan lint checks into CI so slow queries fail before merge.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "spoken-turn",
+        brief: "Tell a real technical mistake story in 60 seconds: mistake owned -> user recovery -> systemic prevention guardrail.",
+        timeLimitSec: 65,
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "What should the ending of a failure/mistake story emphasize?",
+        choices: [
+          "Promising to be more careful next time.",
+          "The automated check, alerting rule, or rollout process you changed so it cannot quietly recur.",
+          "Explaining how busy the week was.",
+        ],
+        answer: 1,
+        why: "只靠“下次小心点”说明问题没被系统关闭；用工具、阈值或门禁封堵同类错误才体现了成熟工程习惯。",
+      },
+    ],
+    successCriteria: [
+      "坦诚交代自身判断或操作失误而不推诿",
+      "说明第一时间如何止血或减损",
+      "点出后续建起的自动化防线或机制",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+  {
+    id: "interview-technical-explain-architecture-job-seeker",
+    version: "v1",
+    surface: "interview-technical-explain",
+    roleLens: "job-seeker",
+    level: "advanced",
+    tags: ["job-search", "sg", "architecture"],
+    estMinutes: 8,
+    situation: {
+      zh: "系统架构深挖口头陈述：面试官让介绍你主导设计的一个生产系统。高级工程师别陷入逐个字段背细节，要按「业务约束与流量量级 → 核心架构选型与被否决的替代方案 → 故障降级与演化局限」讲出深度。",
+      en: "Architecture deep-dive walkthrough: present one system you designed — state constraints, why you rejected alternative designs, failure modes, and what you would change at 10x scale.",
+    },
+    phraseBank: [
+      ["The hard constraint shaping the whole design was …", "决定整体设计取舍的关键硬约束是…"],
+      ["We evaluated A vs B and rejected A because …", "我们对比了 A 和 B，放弃 A 是因为…"],
+      ["Under partial outage, the service degrades gracefully by …", "在下游部分失效时，服务通过…实现优雅降级。"],
+    ],
+    collocations: [
+      ["rejected alternative", "被否决的备选方案"],
+      ["graceful degradation", "优雅降级"],
+      ["scaling bottleneck", "扩容瓶颈"],
+    ],
+    registerLadders: [
+      {
+        direct: "We used Kafka and Redis and Postgres.",
+        softened: "We put a queue in front of Postgres with Redis caching.",
+        diplomatic: "Because burst traffic hit 10x steady rate while billing consistency stayed strict, we rejected synchronous writes and paired an idempotent outbox queue with bounded retry backpressure.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "meeting",
+        title: "Architecture trade-off deep dive",
+        setting: "System design / past-project architecture panel.",
+        roles: [
+          { key: "pe", label: "Principal Engineer (模拟)" },
+          { key: "hm", label: "Engineering Manager (模拟)" },
+          { key: "learner", label: "You · Candidate" },
+        ],
+        turns: [
+          {
+            kind: "say",
+            role: "pe",
+            move: "open",
+            en: "Walk us through one complex production system you designed and carried from proposal to sustained operation. Don't worry about drawing every microservice box right away — open cleanly with the exact throughput, tail-latency, cost, or consistency constraints that governed your core architectural choices.",
+            zh: "请带我们深入了解一个你从提案一直主导到线上稳定运行的生产系统。不用一开始就把每个服务框画出来——先直接讲清当时决定你核心架构选型的吞吐量级、尾延迟、成本或一致性硬约束。",
+          },
+          {
+            kind: "act",
+            expect: "update",
+            brief: "Summarize system context, hard constraints, key chosen design, and 1 alternative you explicitly rejected (~70s).",
+            timeLimitSec: 80,
+            focus: ["先讲约束与规模", "说出核心取舍及被否决方案", "不流水账背框架名"],
+          },
+          {
+            kind: "say",
+            role: "pe",
+            move: "question",
+            to: "learner",
+            en: "Suppose one large merchant's downstream billing endpoint begins throwing 429 rate-limit errors or hanging past thirty seconds right during peak traffic — what exact queueing, isolation, or backpressure mechanism in your architecture guarantees healthy tenants keep meeting SLA smoothly?",
+            zh: "假设高峰期某家大商户的下游结算回调接口突然大量返回 429 限流或挂起超过 30 秒，你这套架构里的队列调度、租户隔离或背压机制靠什么具体保证其他正常商户的请求不受波及、继续达标 SLA？",
+          },
+          {
+            kind: "act",
+            expect: "answer",
+            brief: "Explain concrete backpressure / circuit breaking / per-tenant queue isolation and acknowledge any current trade-off.",
+            timeLimitSec: 55,
+            focus: ["说清限流/熔断/隔离机制", "诚实指出当前方案在极端下的代价"],
+          },
+          {
+            kind: "say",
+            role: "hm",
+            move: "close",
+            en: "Isolating noisy-neighbor failure domains per tenant key and pairing bounded jittered retries with a clean dead-letter sweep targets the exact real-world outage cascade we guard against in production. Thank you for walking through both strengths and known operational trade-offs clearly.",
+            zh: "按租户隔离嘈杂邻居失效域、再搭配有界抖动退避和死信扫描机制，正好命中我们生产环境中最核心的级联雪崩防护点。非常感谢你客观讲清方案亮点与运维代价。",
+          },
+        ],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "What distinguishes senior-level technical explanation from junior component listing?",
+        choices: [
+          "Naming as many cloud services as possible.",
+          "Explaining constraints, alternatives intentionally rejected, and failure modes.",
+          "Insisting the design has zero weaknesses.",
+        ],
+        answer: 1,
+        why: "架构深度来自「知道为什么放弃另一种方案」以及「清楚这套设计在什么场景下会失效」。",
+      },
+    ],
+    successCriteria: [
+      "开头给出真实约束而非只罗列技术栈",
+      "明确对比至少一个被否决的替代方案及理由",
+      "说清故障隔离与高负载下的瓶颈局限",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+  {
+    id: "interview-technical-explain-tradeoff-job-seeker",
+    version: "v1",
+    surface: "interview-technical-explain",
+    roleLens: "job-seeker",
+    level: "advanced",
+    tags: ["job-search", "sg", "architecture"],
+    estMinutes: 7,
+    situation: {
+      zh: "系统设计实时跟进澄清：面对面试官甩出的开放题（例如「设计一个多区域通知分发系统」），切忌一上来闷头画架构图。先用 3 个问题厘清日活、时效 SLO、成本与一致性底线。",
+      en: "Live system-design opening: clarify ambiguous requirements before drawing boxes — verify latency SLO, delivery guarantees, tenant scale, and read/write ratio in under 60 seconds.",
+    },
+    phraseBank: [
+      ["Before sketching components, let me align on two numbers and one guarantee.", "画图前我想先对齐两个核心量级和一个投递保障要求。"],
+      ["Should we prioritize at-least-once delivery with client dedupe, or strict ordering?", "我们更优先「至少一次+幂等去重」，还是严格全局保序？"],
+      ["With those constraints in place, I'll start with a baseline architecture and iterate from bottlenecks.", "约束对齐后，我先画基线方案，再顺着瓶颈点演进。"],
+    ],
+    collocations: [
+      ["delivery guarantee", "投递语义保证"],
+      ["baseline first", "先画基线再演进"],
+      ["clarify assumptions", "主动厘清前提假设"],
+    ],
+    registerLadders: [
+      {
+        direct: "First we put an API gateway, Kafka, and DynamoDB.",
+        softened: "How many users does this notification system have?",
+        diplomatic: "Before picking storage or queues, let me confirm three constraints: peak throughput, acceptable notification delay, and whether duplicate suppression lives at producer or worker level.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "spoken-turn",
+        brief: "Open a system design round in 45 seconds by asking 3 crisp requirement-scoping questions and proposing your baseline roadmap.",
+        timeLimitSec: 45,
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "Why state 'I'll start with a baseline and iterate' during system design?",
+        choices: [
+          "To signal structured pacing so the interviewer can steer where to go deep.",
+          "Because you forgot how caches work.",
+          "To finish the interview in 10 minutes.",
+        ],
+        answer: 0,
+        why: "先搭可运行基线再顺着面试官兴趣深挖细节，能避免过早过度设计而跑偏。",
+      },
+    ],
+    successCriteria: [
+      "画图前先问出吞吐、延迟或一致性关键约束",
+      "问题聚焦且带默认假设供快速确认",
+      "提出先建基线再逐层优化的节奏",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+  {
+    id: "offer-negotiation-scope-job-seeker",
+    version: "v1",
+    surface: "offer-negotiation",
+    roleLens: "job-seeker",
+    level: "advanced",
+    tags: ["job-search", "sg", "offer"],
+    estMinutes: 7,
+    situation: {
+      zh: "Offer 职级与角色边界澄清沟通：收到口头 Offer 后发现定级比预期低半级或岗位职责偏维护而非核心建设。用专业、双赢、不强硬最后通牒的话术对齐定级依据、半年评估窗口或总体匹配条件。",
+      en: "Post-offer scope & calibration conversation: clarify leveling gap, core ownership scope, or early review checkpoints collaboratively — expressing enthusiasm while anchoring on tangible project scope.",
+    },
+    phraseBank: [
+      ["I'm genuinely excited about joining the squad and the architecture scope ahead.", "我非常期待加入团队并参与接下来的架构工作。"],
+      ["One thing I want to align openly before signing is leveling expectations vs scope.", "签字前我想坦诚对齐一下定级预期与实际承担范围。"],
+      ["If the band is fixed right now, could we confirm written 6-month scope criteria for calibration?", "如果当前定级暂时固定，能否把半年后评估校准的书面产出标准对齐好？"],
+    ],
+    collocations: [
+      ["leveling alignment", "定级边界对齐"],
+      ["six-month calibration", "半年校准节点"],
+      ["collaborative framing", "共建共赢表达"],
+    ],
+    registerLadders: [
+      {
+        direct: "Your level offer is too low. Bump me up or I won't sign.",
+        softened: "Can you move me to the senior band before I accept?",
+        diplomatic: "I'm enthusiastic about the team. Looking at the cross-service ownership expected in the first two quarters, the role reads close to Senior scope — is there room to revisit calibration now, or agree on concrete 6-month milestones?",
+      },
+    ],
+    tasks: [
+      {
+        kind: "meeting",
+        title: "Constructive offer alignment call",
+        setting: "Post-verbal-offer alignment call with Recruiter and Hiring Manager.",
+        roles: [
+          { key: "rec", label: "Recruiter (模拟)" },
+          { key: "hm", label: "Hiring Manager (模拟)" },
+          { key: "learner", label: "You · Candidate" },
+        ],
+        turns: [
+          {
+            kind: "say",
+            role: "rec",
+            move: "open",
+            en: "Our engineering panel gave strongly positive feedback across your technical deep dives and collaboration rounds, so we are genuinely excited to move into verbal offer details today. Based on interview signal and immediate squad needs, the calibration panel mapped the offer to L4, and we scheduled this call to talk transparently through scope and questions.",
+            zh: "面试组对你的技术深挖与协作轮都给了很强的正向评价，今天非常高兴跟你对齐口头录用详情。结合面试信号和小组近期需求，定级小组暂时放在 L4，专门安排这通电话把范围和疑问坦诚核对清楚。",
+          },
+          {
+            kind: "say",
+            role: "hm",
+            move: "question",
+            to: "learner",
+            en: "Now that you have reviewed the written team charter and first-two-quarters platform roadmap we shared earlier, how well do the leveling expectations and concrete project ownership align with the scope you are aiming for in your next engineering move?",
+            zh: "看完之前发给你的团队职责书以及前两季度平台路线图后，你觉得当前的定级预期和实际承担的项目主导范围，跟你下一阶段期望承担的复杂度契合吗？",
+          },
+          {
+            kind: "act",
+            expect: "answer",
+            brief: "Express genuine interest first, cite the exact cross-team scope you discussed, and constructively ask about calibration or early scope review milestones.",
+            timeLimitSec: 55,
+            focus: ["先表达明确意愿而非讨价还价姿态", "拿具体面试/未来职责对照定级落差", "给出可选解决方案（校准或明确里程碑）"],
+          },
+          {
+            kind: "say",
+            role: "hm",
+            move: "transition",
+            en: "I really appreciate how grounded and constructive that framing is. Driving the cross-region observability migration and unblocking three product squads in Q1 definitely tests senior-grade ownership, so clarifying concrete written promotion-ready scope right up front helps set both sides up honestly without hidden expectations.",
+            zh: "很欣赏你这种非常实在又具建设性的谈法。第一季度要主导跨区可观测性迁移并支撑三个业务组确实非常考验高阶主导力，提前白纸黑字对齐清晰晋升评估范围对我们彼此都坦诚明确。",
+          },
+          {
+            kind: "say",
+            role: "rec",
+            move: "close",
+            en: "Let the hiring manager and me carry these exact scope notes directly back to our compensation and leveling committee for review, and we will follow up in writing by Thursday afternoon with what flexibility on package or formal six-month milestone calibration plan we can offer.",
+            zh: "我和招聘经理会把你提到的具体工作范围反馈带回定级与薪酬委员会复核，最迟周四下午前给你书面回复我们能提供的弹性空间或正式半年里程碑校准方案。",
+          },
+        ],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "What keeps an offer negotiation constructive rather than adversarial?",
+        choices: [
+          "Issuing a rigid 24-hour ultimatum immediately.",
+          "Reaffirming genuine interest in the work while tying your ask to concrete scope, market context, and flexible paths forward.",
+          "Asking multiple people separately in private chats.",
+        ],
+        answer: 1,
+        why: "站在「一起促成长期共赢合作」的立场谈具体职责与合理条件，比硬威胁更易拿到支持。",
+      },
+    ],
+    successCriteria: [
+      "开头肯定对团队和工作的真诚兴趣",
+      "用具体职责范围或面评证据提出对齐诉求",
+      "留出灵活替代方案（如半年书面评估条件）",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+  {
+    id: "offer-negotiation-timeline-job-seeker",
+    version: "v1",
+    surface: "offer-negotiation",
+    roleLens: "job-seeker",
+    level: "working",
+    tags: ["job-search", "sg", "offer"],
+    estMinutes: 5,
+    situation: {
+      zh: "协调多家面试与 Offer 截止时间：你手头有一家需要本周五回复，但另一家你非常重视的团队还在等最后一轮结果。礼貌、透明地同步节奏并请求合理延展时间，不玩失联也不编造假 Offer。",
+      en: "Coordinate offer deadline transparently: request a brief decision extension politely while finishing a final interview loop, without inventing fake offers or ghosting recruiters.",
+    },
+    phraseBank: [
+      ["I'm very interested in moving forward thoughtfully, not rushing a major commitment.", "我非常希望能认真做决定，而不是仓促签下一份长期承诺。"],
+      ["To be transparent, I have one final stage wrapping up on Tuesday.", "坦诚向您同步，我手头还有另一家在周二完成最后一轮沟通。"],
+      ["Would extending the decision window to Wednesday allow enough time for final alignment?", "请问能否把最终确认窗口延到周三，留出充足对齐时间？"],
+    ],
+    collocations: [
+      ["decision window", "最终决定窗口"],
+      ["honest timeline", "坦诚的沟通时间线"],
+      ["respectful extension", "礼貌延期请求"],
+    ],
+    registerLadders: [
+      {
+        direct: "Give me two more weeks.",
+        softened: "I need more time before signing.",
+        diplomatic: "Thank you again for the offer. To make a fully committed decision responsibly, could we move the reply date from Friday to next Wednesday? I'll keep you updated as soon as my Tuesday call wraps.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "spoken-turn",
+        brief: "Ask the recruiter respectfully for a 3-business-day extension on the written offer deadline, explaining transparently and promising a prompt update.",
+        timeLimitSec: 40,
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "What happens if you ask for extra days without suggesting a concrete return date?",
+        choices: [
+          "Open-ended delays worry hiring teams; naming an exact realistic date signals reliability.",
+          "They assume you are declining.",
+          "It violates offer policy automatically.",
+        ],
+        answer: 0,
+        why: "给出具体清晰的答复截止日（例如周三下班前）能让招聘方安心排期。",
+      },
+    ],
+    successCriteria: [
+      "先表达感谢与对岗位本身的重视",
+      "坦诚给出具体新的答复日期",
+      "措辞职业透明、不虚构夸张施压",
+    ],
+    rubricRef: "workplace-interview-v1",
+    provenance: "original",
+  },
+
+  // ---- 6 Job-Search Writing Packs ----
+  {
+    id: "job-writing-resume-backend-job-seeker",
+    version: "v1",
+    surface: "self-intro",
+    roleLens: "job-seeker",
+    level: "working",
+    tags: ["job-search", "sg", "writing"],
+    estMinutes: 6,
+    situation: {
+      zh: "写英文简历中的 2 条后端核心成果条目（Resume Bullets）：把空洞的 'Responsible for maintaining backend APIs' 改成「动作动词 + 技术范围 + 真实可核验工程改善」。严禁凭空捏造假百分比。",
+      en: "Write 2 backend resume bullets: transform passive task descriptions into active Verb + System Scope + Real Verifiable Outcome bullets (never invent fake metrics).",
+    },
+    phraseBank: [
+      ["Redesigned … to eliminate … during peak load.", "重构了…，消除了高并发下的…问题。"],
+      ["Consolidated … into a single idempotent worker.", "将…整合为单一幂等处理 worker。"],
+      ["Cut P95 tail latency by isolating … (using your own factual observation).", "通过隔离…降低了 P95 尾延迟（填入你真实观察到的事实）。"],
+    ],
+    collocations: [
+      ["idempotent worker", "幂等后台任务"],
+      ["tail latency", "尾延迟"],
+      ["factual outcome", "可核验工程结果"],
+    ],
+    registerLadders: [
+      {
+        direct: "Worked on payment APIs and fixed bugs.",
+        softened: "Built Go microservices and improved payment queue stability.",
+        diplomatic: "Redesigned asynchronous payment webhook retries with per-tenant rate guards and dead-letter sweeps, preventing cascade timeouts during partner throttling events.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "written-artifact",
+        genre: "resume-bullet",
+        brief: "Write 2 crisp English resume bullets (55–95 words total) based on a real backend or infra improvement you worked on — active verbs, clear technical mechanism, truthful outcome.",
+        wordRange: [55, 95],
+        structureHints: ["Bullet 1: Strong action verb + mechanism + real impact", "Bullet 2: Cross-team / reliability improvement + truthful result"],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "If you do not recall an exact percentage gain from an old project, how should you write the bullet?",
+        choices: [
+          "Guess a clean number like 'improved 40%' so the line has digits.",
+          "Describe the observable operational mechanism and qualitative/structural gain honestly without fabricating stats.",
+          "Delete the project completely.",
+        ],
+        answer: 1,
+        why: "简历中虚构数字在深挖问答时一问就露馅；真实写出「消除了哪类人工介入 / 哪种线上超时失效」同样有力且诚实。",
+      },
+    ],
+    successCriteria: [
+      "每条以有力动作动词开头（非 Responsible for）",
+      "写清具体的技术机制或工程范围",
+      "体现真实可验证结果，不虚构假数字",
+    ],
+    rubricRef: "workplace-writing-v1",
+    provenance: "original",
+  },
+  {
+    id: "job-writing-resume-platform-job-seeker",
+    version: "v1",
+    surface: "interview-technical-explain",
+    roleLens: "job-seeker",
+    level: "working",
+    tags: ["job-search", "sg", "writing"],
+    estMinutes: 6,
+    situation: {
+      zh: "写 2 条平台/DevOps/全栈跨团队工程简历条目：重点体现你在「团队杠杆、测试防线或发布可靠性」上的产出，而不仅仅是写了某段业务 CRUD。",
+      en: "Write 2 platform/cross-team engineering resume bullets emphasizing developer leverage, CI/observability guardrails, or zero-downtime migration work.",
+    },
+    phraseBank: [
+      ["Standardized deployment checks across … services.", "在…个服务间标准化了发布检查机制。"],
+      ["Automated schema validation before production rollout.", "在生产上线前自动化了表结构与契约校验。"],
+      ["Enabled product squads to ship independently without manual ops gating.", "让业务团队得以安全自助发布，无需人工运维卡口。"],
+    ],
+    collocations: [
+      ["developer leverage", "团队开发杠杆"],
+      ["automated guardrail", "自动化防线"],
+      ["zero-downtime rollout", "零停机发布"],
+    ],
+    registerLadders: [
+      {
+        direct: "Managed CI/CD pipelines and Kubernetes.",
+        softened: "Improved Kubernetes rollout reliability for multiple teams.",
+        diplomatic: "Built pre-deploy canary checks and rollback triggers across internal microservices, catching config drift before production traffic cutover.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "written-artifact",
+        genre: "resume-bullet",
+        brief: "Write 2 engineering-leverage bullets (55–95 words total) highlighting how your tooling, CI check, or design pattern helped multiple engineers or squads.",
+        wordRange: [55, 95],
+        structureHints: ["Bullet 1: Tooling/infra built + who benefited", "Bullet 2: Rollout/observability safety mechanism + verifiable change"],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "What makes a platform bullet stand out for senior roles?",
+        choices: [
+          "Listing ten YAML tools without impact.",
+          "Showing how a platform change removed a recurring team bottleneck or risk across squads.",
+          "Using buzzwords like 'synergized digital transformation'.",
+        ],
+        answer: 1,
+        why: "展示如何帮整个研发组织降本减险，才是高级/平台工程师简历最有力的区分度。",
+      },
+    ],
+    successCriteria: [
+      "凸显对多服务或多团队的工程杠杆价值",
+      "清晰交代具体防线或自动化工具机制",
+      "文字紧致无空泛形容词堆砌",
+    ],
+    rubricRef: "workplace-writing-v1",
+    provenance: "original",
+  },
+  {
+    id: "job-writing-cover-note-job-seeker",
+    version: "v1",
+    surface: "interview-recruiter-screen",
+    roleLens: "job-seeker",
+    level: "working",
+    tags: ["job-search", "sg", "writing"],
+    estMinutes: 6,
+    situation: {
+      zh: "投递海外或新加坡科技岗位的简短英文自荐附言（Cover Note / 投递邮件正文）：现在没人看 5 段八股文，写一封 90–140 词的高密度短邮——直切匹配经验 + 2 句代表战绩 + 礼貌约聊。",
+      en: "Write a crisp 90–140 word application cover note for an engineering role: skip generic flattery, link directly to 1–2 concrete projects matching the team's problem space, and close cleanly.",
+    },
+    phraseBank: [
+      ["I'm writing regarding the Senior Backend Engineer role on your platform team.", "写信应聘贵平台团队的高级后端工程师职位。"],
+      ["Two projects from my recent work map closely to what you're building:", "我近期的两个项目经历与贵团队建设方向高度吻合："],
+      ["Happy to walk through architecture trade-offs whenever suits your schedule.", "随时配合您的时间进一步交流技术取舍与细节。"],
+    ],
+    collocations: [
+      ["problem space", "问题域 / 业务场景"],
+      ["concise fit", "简练清晰的匹配度"],
+      ["workable schedule", "方便协调的时间"],
+    ],
+    registerLadders: [
+      {
+        direct: "Please see my attached resume. I am a hard worker.",
+        softened: "Hi, I applied to your backend job. Here is my background.",
+        diplomatic: "I'm reaching out regarding the Platform Engineer opening. Having led payment webhook isolation and multi-region queue recovery recently, your latency and reliability roadmap caught my eye. Happy to share details anytime this week.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "written-artifact",
+        genre: "cover-note",
+        brief: "Draft a 90–140 word cover note / direct application email matching a generic platform or backend team's reliability challenges.",
+        wordRange: [90, 140],
+        structureHints: ["Opening sentence naming target role", "2–3 concrete lines linking past project to their domain", "Polite zero-pressure closing + availability"],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "Why keep an application cover note under 150 words?",
+        choices: [
+          "Hiring managers scan emails in 20 seconds; brevity + exact technical relevance gets read in full.",
+          "Long notes trigger spam filters always.",
+          "Short emails hide weak experience.",
+        ],
+        answer: 0,
+        why: "短而具体的 100 词附言能让招聘经理 20 秒内抓到重点，远胜千篇一律的长模板。",
+      },
+    ],
+    successCriteria: [
+      "开头直截了当点出应聘岗位与聚焦领域",
+      "用具体工程例子体现与团队的真实匹配",
+      "语气不卑不亢、篇幅紧致克制",
+    ],
+    rubricRef: "workplace-writing-v1",
+    provenance: "original",
+  },
+  {
+    id: "job-writing-linkedin-summary-job-seeker",
+    version: "v1",
+    surface: "self-intro",
+    roleLens: "job-seeker",
+    level: "foundation",
+    tags: ["job-search", "sg", "writing"],
+    estMinutes: 5,
+    situation: {
+      zh: "撰写英文职业档案 About Summary：给技术猎头与招聘经理看的 3 段极简自我描述——我是做什么方向的工程师、过去解决过哪几类核心系统问题、现阶段期待怎样的工程团队合作。",
+      en: "Write a clean 70–120 word English Profile About summary: state your engineering specialty, 2 representative technical themes, and collaboration values plainly.",
+    },
+    phraseBank: [
+      ["I build reliable backend and distributed workflow systems.", "我专注于构建可靠的后端与分布式工作流系统。"],
+      ["Across recent roles, I focused on API design, observability, and incident prevention.", "近年主要围绕接口设计、可观测性与故障防线展开工程工作。"],
+      ["Open to engineering roles focused on platform reliability and developer tooling.", "期待专注平台可靠性与研发效能的工程师岗位机会。"],
+    ],
+    collocations: [
+      ["technical specialty", "核心技术专长"],
+      ["observable systems", "可观测系统"],
+      ["clean communication", "清晰坦诚的协作"],
+    ],
+    registerLadders: [
+      {
+        direct: "Passionate rockstar ninja developer looking for top tier salary.",
+        softened: "Experienced software developer working with Java and cloud tools.",
+        diplomatic: "Backend & platform engineer specializing in resilient APIs, queue workers, and operational tooling. Focused on turning ambiguous system bottlenecks into testable, well-documented services across cross-functional squads.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "written-artifact",
+        genre: "linkedin-summary",
+        brief: "Write a 70–120 word Profile Summary stating domain focus, 2 core technical areas, and target team values (no buzzword inflation).",
+        wordRange: [70, 120],
+        structureHints: ["1-sentence engineering identity", "2–3 concrete problem domains solved", "What kinds of teams/roles you look for next"],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "Which phrase weakens credibility on an engineering profile?",
+        choices: [
+          "Specific domains like 'queue backpressure, SQL tuning, canary rollouts'.",
+          "Empty superlatives like 'passionate 10x ninja rockstar'.",
+          "Concise notes on cross-functional RFC writing.",
+        ],
+        answer: 1,
+        why: "空洞的极化夸耀在英语技术招聘里是减分项；朴实列出真实做过的系统主题最受信任。",
+      },
+    ],
+    successCriteria: [
+      "清晰点出主力技术方向与工作重点",
+      "语言平实专业、避免空洞夸大词汇",
+      "简洁写清看重的下一阶段工程问题或文化",
+    ],
+    rubricRef: "workplace-writing-v1",
+    provenance: "original",
+  },
+  {
+    id: "job-writing-follow-up-recruiter-job-seeker",
+    version: "v1",
+    surface: "interview-recruiter-screen",
+    roleLens: "job-seeker",
+    level: "foundation",
+    tags: ["job-search", "sg", "writing"],
+    estMinutes: 4,
+    situation: {
+      zh: "写一封简洁得体的沟通后跟进/催促进度邮件：距离上轮沟通已过去 5 个工作日，用友好、不焦虑、不催命的英文询问最新流程状态，同时重申对岗位的兴趣。",
+      en: "Send a calm 55–95 word polite recruiter check-in email after 5 business days with no update — reaffirm interest without sounding pushy.",
+    },
+    phraseBank: [
+      ["Hope your week is going smoothly.", "祝您这周一切顺利。"],
+      ["Checking in briefly on next steps following my interview last week.", "简单跟进一下上周面试之后的后续流程进展。"],
+      ["I remain very interested in the team and happy to share any extra details.", "我依然对该团队非常感兴趣，如需补充任何资料随时告诉我。"],
+    ],
+    collocations: [
+      ["brief check-in", "简短礼貌跟进"],
+      ["remain interested", "保持明确意向"],
+      ["happy to share", "乐意补充提供"],
+    ],
+    registerLadders: [
+      {
+        direct: "Any result yet? It has been a week.",
+        softened: "Hi, can you update me on my interview status?",
+        diplomatic: "Hi there — hope your week is off to a good start. I'm checking in briefly on next steps after last Tuesday's technical screen. I really enjoyed the conversation and remain excited about the platform team.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "written-artifact",
+        genre: "follow-up-email",
+        brief: "Write a 55–95 word polite check-in email to a recruiter 5 business days after your technical screen.",
+        wordRange: [55, 95],
+        structureHints: ["Warm concise greeting", "Reference exact previous screen + check on timeline", "Positive reiteration + zero-pressure sign-off"],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "What is the right tone for a 5-day recruiter follow-up?",
+        choices: [
+          "Sending two messages per day until they answer.",
+          "Short, warm, mentioning the last interview date cleanly, and offering flexibility.",
+          "Asking why they took so long.",
+        ],
+        answer: 1,
+        why: "短而礼貌、自带上次沟通日期参照的跟进，最方便忙乱中的招聘人员秒回并帮你推流程。",
+      },
+    ],
+    successCriteria: [
+      "自然问候并清楚指向哪一轮面试",
+      "语气友好从容、无催促焦虑感",
+      "简洁重申求职意愿与配合意愿",
+    ],
+    rubricRef: "workplace-writing-v1",
+    provenance: "original",
+  },
+  {
+    id: "job-writing-follow-up-panel-job-seeker",
+    version: "v1",
+    surface: "interview-behavioral",
+    roleLens: "job-seeker",
+    level: "working",
+    tags: ["job-search", "sg", "writing"],
+    estMinutes: 5,
+    situation: {
+      zh: "面试后高质量感谢与补充信（Post-Interview Thank-You Note）：不是发空泛模板，而是在 24 小时内发出，引用对话中探讨过的 1 个真实技术难点（比如幂等键处理或团队测试流程），简短补上一句建设性思考。",
+      en: "Post-interview thank-you & signal reinforcement email: reference one genuine topic discussed during the panel (e.g., schema migrations or observability) in 75–120 words.",
+    },
+    phraseBank: [
+      ["Thank you for taking the time today to talk through …", "非常感谢今天抽出时间一起探讨…"],
+      ["Our exchange on … stood out to me because …", "我们聊到…的那段让我印象特别深，因为…"],
+      ["Looking forward to hearing next steps whenever the panel syncs.", "待评审小组同步后期待您的后续消息。"],
+    ],
+    collocations: [
+      ["panel discussion", "面试团队交流"],
+      ["signal reinforcement", "加深专业印象"],
+      ["thoughtful detail", "具体有心的呼应"],
+    ],
+    registerLadders: [
+      {
+        direct: "Thanks for the interview today. Hire me soon.",
+        softened: "Thank you for speaking with me today about the backend role.",
+        diplomatic: "Thank you for making time earlier today. I particularly valued discussing how your team balances weekly rollout speed with canary rollbacks — it matches how we tackled webhook reliability in our own squad. Wishing you a smooth week ahead.",
+      },
+    ],
+    tasks: [
+      {
+        kind: "written-artifact",
+        genre: "follow-up-email",
+        brief: "Write a 75–120 word thank-you email referencing one concrete technical topic from the interview and tying it calmly to your experience.",
+        wordRange: [75, 120],
+        structureHints: ["Appreciation naming the role", "1 specific technical insight echoed back", "Warm grounded closing"],
+      },
+      {
+        kind: "clarify-mcq",
+        prompt: "Why mention one concrete topic from the interview in a thank-you email?",
+        choices: [
+          "It shows active listening and connects your actual experience to their real problems rather than sending copy-paste spam.",
+          "It replaces the coding test.",
+          "Because recruiters forward only long essays.",
+        ],
+        answer: 0,
+        why: "呼应面试中的具体技术话题证明你真正听懂了团队痛点，瞬间把你从群发感谢信里区分出来。",
+      },
+    ],
+    successCriteria: [
+      "自然感谢并点明讨论过的岗位",
+      "呼应 1 个具体交流过的工程主题",
+      "简短克制，不显啰嗦或讨好",
+    ],
+    rubricRef: "workplace-writing-v1",
+    provenance: "original",
+  },
+];

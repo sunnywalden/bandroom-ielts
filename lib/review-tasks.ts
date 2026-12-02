@@ -234,6 +234,120 @@ export async function claimNextReviewTask(db: D1Like, options: { now?: number; c
   return toTask(row);
 }
 
+/**
+ * V3 C2: read one task by id before claiming so the Queue consumer can verify
+ * that the message's userId matches the row and that context_kind is allowed.
+ */
+export async function getReviewTaskByIdCrossTenant(db: D1Like, taskId: string): Promise<ReviewTask | null> {
+  const row = await db.prepare(`SELECT ${taskColumns} FROM review_tasks WHERE id=?`)
+    .bind(taskId)
+    .first<Record<string, unknown>>();
+  return toTask(row);
+}
+
+/**
+ * V3 C2: atomic lease claim by taskId for the cloud Queue consumer. Only claims
+ * tasks matching `contextKind` (default `'workplace'`), leaving IELTS tasks for
+ * the local runner. Reuses the same fence+1 / lease_until / MAX_ATTEMPTS rules.
+ */
+export async function claimTaskById(db: D1Like, options: {
+  taskId: string;
+  now?: number;
+  clientRunId?: string;
+  contextKind?: string;
+}): Promise<ReviewTask | null> {
+  const now = options.now ?? Date.now();
+  const clientRunId = options.clientRunId ?? "cloud-executor";
+  const contextKind = options.contextKind ?? "workplace";
+  await markExhaustedGlobal(db, now);
+  const row = await db.prepare(`UPDATE review_tasks
+    SET state='running', fence=fence+1, attempts=attempts+1, lease_until=?, updated_at=?,
+        claimed_by=?, claim_kind='auto', manual_grant_sha256=NULL, claimed_client_run_id=?
+    WHERE id=? AND context_kind=?
+      AND ((state IN ('queued','retry_wait') AND next_at<=?)
+        OR (state='running' AND lease_until<=?))
+      AND attempts < ? AND created_at > ?
+    RETURNING ${taskColumns}`)
+    .bind(
+      now + LEASE_MS, now, clientRunId, clientRunId,
+      options.taskId, contextKind, now, now, MAX_ATTEMPTS, now - MAX_AGE_MS,
+    )
+    .first<Record<string, unknown>>();
+  return toTask(row);
+}
+
+/**
+ * V3 C2: list due or lease-expired workplace tasks for cron safety-net requeue.
+ * Never returns IELTS tasks.
+ */
+export async function findDueWorkplaceTasks(
+  db: D1Like,
+  now = Date.now(),
+  limit = 20,
+): Promise<Array<{ id: string; userId: string }>> {
+  await markExhaustedGlobal(db, now);
+  const rows = await db.prepare(`SELECT id, user_id AS userId FROM review_tasks
+    WHERE context_kind='workplace'
+      AND ((state IN ('queued','retry_wait') AND next_at<=?)
+        OR (state='running' AND lease_until<=?))
+      AND attempts < ? AND created_at > ?
+    ORDER BY next_at, id LIMIT ?`)
+    .bind(now, now, MAX_ATTEMPTS, now - MAX_AGE_MS, Math.max(1, Math.min(100, limit)))
+    .all<{ id: string; userId: string }>();
+  return rows.results ?? [];
+}
+
+/** True when this (task, fence) already recorded a cloud model invocation. */
+export async function hasCloudModelInvocation(
+  db: D1Like,
+  userId: string,
+  taskId: string,
+  fence: number,
+): Promise<boolean> {
+  const row = await db.prepare(`SELECT 1 AS ok FROM analysis_events
+    WHERE user_id=? AND task_id=? AND fence=? AND event='cloud_model_invoked' LIMIT 1`)
+    .bind(userId, taskId, fence)
+    .first<{ ok: number }>();
+  return Boolean(row);
+}
+
+export async function recordCloudModelInvocation(
+  db: D1Like,
+  userId: string,
+  taskId: string,
+  fence: number,
+  now = Date.now(),
+): Promise<void> {
+  await db.prepare(`INSERT INTO analysis_events
+    (at, task_id, fence, event, stage, outcome, client_run_id, request_id, metadata_json, user_id)
+    VALUES (?,?,?, 'cloud_model_invoked', 'explain', 'started', 'cloud-executor', NULL, NULL, ?)`)
+    .bind(now, taskId, fence, userId)
+    .run();
+}
+
+export async function readJobSnapshot(
+  db: D1Like,
+  userId: string,
+  jobId: string,
+): Promise<Record<string, unknown> | null> {
+  const row = await db.prepare(`SELECT snapshot FROM review_jobs WHERE id=? AND user_id=?`)
+    .bind(jobId, userId)
+    .first<{ snapshot: string }>();
+  if (!row?.snapshot) return null;
+  try { return JSON.parse(row.snapshot) as Record<string, unknown>; } catch { return null; }
+}
+
+export async function readTenantProfileStartLevel(db: D1Like, userId: string): Promise<string | null> {
+  try {
+    const row = await db.prepare(`SELECT start_level AS startLevel FROM workplace_profile WHERE user_id=?`)
+      .bind(userId)
+      .first<{ startLevel: string | null }>();
+    return row?.startLevel ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // F5: global exhaustion sweep for the cross-tenant claim path. Unlike
 // markExhausted (per-user), this does not filter by user_id because the
 // cross-tenant claim selects across all tenants.

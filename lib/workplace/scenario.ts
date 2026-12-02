@@ -27,6 +27,10 @@ export const SURFACES = [
   // Phase C2 high-leverage role-depth surfaces (owner approved 2026-12-01).
   "escalation", "stakeholder-pushback", "release-gate",
   "customer-discovery", "facilitation", "dependency-sync", "metric-storytelling",
+  // V3 P1 surfaces (D2 manager, D3 job-search, E1 on-call handoff). Additive only.
+  "one-on-one", "performance-conversation", "stakeholder-update",
+  "self-intro", "interview-recruiter-screen", "interview-behavioral",
+  "interview-technical-explain", "offer-negotiation", "handoff",
 ] as const;
 export type Surface = typeof SURFACES[number];
 
@@ -36,21 +40,24 @@ export type Surface = typeof SURFACES[number];
 export const ROLE_LENSES = [
   "fullstack", "architect", "qa", "pm", "designer",
   "frontend", "backend", "devops", "project-manager", "product-manager",
+  // V3 P1 lenses (D2 engineering-manager, D3 job-seeker).
+  "engineering-manager", "job-seeker",
 ] as const;
 export type RoleLens = typeof ROLE_LENSES[number];
 
 export const WRITING_GENRES = [
   "status-update", "ticket", "prd-summary", "review-comment", "incident-note", "postmortem", "release-signoff",
+  // V3 P1 D3 job-search writing genres.
+  "resume-bullet", "cover-note", "linkedin-summary", "follow-up-email",
 ] as const;
 export type WritingGenre = typeof WRITING_GENRES[number];
 
 export type RegisterLadder = { direct: string; softened: string; diplomatic: string };
 
 // Difficulty gradient (design review P1-B, 2026-11-30): a perceivable
-// foundation → working → advanced progression. Optional in the contract so
-// published rows predating the gradient stay valid (additive only); the
-// registry assigns a level to every pack and the UI can filter by it.
-export const LEVELS = ["foundation", "working", "advanced"] as const;
+// starter → foundation → working → advanced progression. Optional in the
+// contract so published rows stay valid (additive only).
+export const LEVELS = ["starter", "foundation", "working", "advanced"] as const;
 export type Level = typeof LEVELS[number];
 
 // Conversation simulation (owner request 2026-11-30): scripted multi-role
@@ -85,6 +92,8 @@ export type WorkplaceScenario = {
   surface: Surface;
   roleLens: RoleLens;
   level?: Level;
+  tags?: string[];
+  estMinutes?: number;
   situation: { zh: string; en: string };
   phraseBank: [string, string][];
   collocations: [string, string][];
@@ -199,6 +208,8 @@ export const scenarioSpec = z.strictObject({
   surface: z.enum(SURFACES),
   roleLens: z.enum(ROLE_LENSES),
   level: z.enum(LEVELS).optional(),
+  tags: z.array(z.string().trim().min(1).max(32)).max(12).optional(),
+  estMinutes: z.number().int().min(1).max(60).optional(),
   situation: z.strictObject({
     zh: z.string().trim().min(1).max(2000),
     en: z.string().trim().min(1).max(2000),

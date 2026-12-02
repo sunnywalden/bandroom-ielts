@@ -10,7 +10,7 @@ import Exercise from './exercise'
 import EntryHistory from './entry-history'
 import ReviewRequest from './review-request'
 import BackupPanel from './backup-panel'
-import Reports, { type ReportState } from './reports'
+import Reports, { type GoalTargets, type ReportState, type WeeklyMinutesSummary } from './reports'
 import AttemptFeedback,{FeedbackProvider,UnmatchedFeedback,FeedbackIdentificationStatus,taskReason} from './attempt-feedback'
 import {PronunciationProfilePanel} from './pronunciation-coach'
 import {SpeakingProgressPanel,WeeklySpeakingCard} from './speaking-progress-panel'
@@ -45,7 +45,7 @@ function clearPending(key:string,body:string){
 function Emblem({small=false}:{small?:boolean}){return <div className={'emblem '+(small?'small':'')}><Mark/></div>}
 function pill(txt:string,active=false){return <span className={'pill '+(active?'live':'')}>{active&&<i/>}{txt}</span>}
 function dayName(s:Ledger){return 'Day '+String(s.day).padStart(2,'0')}
-function Goals(){return <div className="target-grid">{Object.entries(targets).map(([a,b])=><div key={a}><span>{a}</span><strong>{b.toFixed(1)}</strong></div>)}</div>}
+function Goals({goalMap=targets}:{goalMap?:GoalTargets}){return <div className="target-grid">{Object.entries(goalMap).map(([a,b])=><div key={a}><span>{a}</span><strong>{b.toFixed(1)}</strong></div>)}</div>}
 export default function Studio(){
  const [s,setS]=useState<Snapshot>(initial); const live=useRef<Snapshot>(s),rev=useRef(0),busy=useRef(false)
  const [tab,setTab]=useState<Tab>('home'),[sync,setSync]=useState<'load'|'ok'|'write'|'fail'|'conflict'|'auth'>('load'),[error,setError]=useState(''),[pending,setPending]=useState(false)
@@ -57,6 +57,11 @@ export default function Studio(){
  const [rechecks,setRechecks]=useState<WritingRecheckStatus[]>([])
  const [automation,setAutomation]=useState<AutomationStatus|undefined>(undefined)
  const [note,setNote]=useState(0),[reply,setReply]=useState(''),[result,setResult]=useState<boolean|null>(null),[check,setCheck]=useState(false),[showPacket,setShowPacket]=useState(false)
+ const [goalsState,setGoalsState]=useState<{exam:'Academic'|'General Training';listening:number;reading:number;writing:number;speaking:number;overall:number;targetDate:string}>({
+  exam:'Academic',listening:targets.Listening,reading:targets.Reading,writing:targets.Writing,speaking:targets.Speaking,overall:overallTarget,targetDate:'2026-12-22',
+ })
+ const [weeklyMinutes,setWeeklyMinutes]=useState<WeeklyMinutesSummary|null>(null)
+ const [goalSaving,setGoalSaving]=useState(false),[goalMsg,setGoalMsg]=useState('')
  const navigate=(page:Tab)=>{setTab(page);setCheck(false);setShowPacket(false);if(typeof window!=='undefined')window.scrollTo({top:0,behavior:'instant'})}
  const revisionAtRead=useRef<number|null>(null), activeAccount=useRef(''),accessLocked=useRef(false)
  const coachRead=useRef(0),coachBusy=useRef(false)
@@ -165,6 +170,48 @@ export default function Studio(){
  // Initial subscription to the external, authenticated checkpoint.
  // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
  useEffect(()=>{void refresh()},[])
+ useEffect(()=>{
+  if(!account||locked)return
+  let cancelled=false
+  requestJSON<{goals?:{exam:'Academic'|'General Training';listening:number;reading:number;writing:number;speaking:number;overall:number;targetDate:string|null};weeklyMinutes?:WeeklyMinutesSummary}>('/api/goals',{cache:'no-store',redirect:'manual'})
+   .then(({response,data})=>{
+    if(cancelled||!response.ok||!data?.goals)return
+    setGoalsState({
+     exam:data.goals.exam,
+     listening:data.goals.listening,
+     reading:data.goals.reading,
+     writing:data.goals.writing,
+     speaking:data.goals.speaking,
+     overall:data.goals.overall,
+     targetDate:data.goals.targetDate??'',
+    })
+    if(data.weeklyMinutes)setWeeklyMinutes(data.weeklyMinutes)
+   }).catch(()=>{/* Keep default fallback goals when offline or in mocked tests. */})
+  return ()=>{cancelled=true}
+ },[account,locked])
+ async function saveGoals(){
+  if(!account||goalSaving)return
+  setGoalSaving(true);setGoalMsg('')
+  try{
+   const res=await requestJSON<{goals?:typeof goalsState;error?:string}>('/api/goals',{
+    method:'PUT',
+    headers:{'Content-Type':'application/json','X-Bandroom-Account':account},
+    body:JSON.stringify({
+     exam:goalsState.exam,
+     listening:goalsState.listening,
+     reading:goalsState.reading,
+     writing:goalsState.writing,
+     speaking:goalsState.speaking,
+     overall:goalsState.overall,
+     targetDate:goalsState.targetDate?/^\d{4}-\d{2}-\d{2}$/.test(goalsState.targetDate)?goalsState.targetDate:null:null,
+    }),
+   })
+   if(res.response.ok)setGoalMsg('个人目标已保存。')
+   else setGoalMsg('目标保存失败，请检查分值或刷新重试。')
+  }catch{setGoalMsg('目标保存失败，请检查网络连接。')}
+  finally{setGoalSaving(false)}
+ }
+ const liveTargets:GoalTargets={Listening:goalsState.listening,Reading:goalsState.reading,Writing:goalsState.writing,Speaking:goalsState.speaking}
  // A locked tab must not stay locked after the session recovers elsewhere:
  // production login lives at edge Access, so a new tab can silently succeed
  // while this tab keeps showing the wall (2026-11-30 owner report). Re-read the
@@ -355,7 +402,7 @@ export default function Studio(){
  return <FeedbackProvider key={account} day={feedbackDay} entry={s.entries[feedbackDay]||{}} feedback={feedback.filter(f=>f.day===feedbackDay)} links={reviewLinks} tasks={reviewTasks} automation={automation} error={coachError} refresh={()=>void refreshCoach()} account={account} drillTakes={s.entries[feedbackDay]?.speakingDrillTakes} saveDrillTakes={!s.finished&&feedbackDay===s.day?(raw=>save({speakingDrillTakes:raw})):undefined} rechecks={rechecks}>{locked&&<main>{loginGate}</main>}<div className="app-shell" hidden={locked} inert={locked} style={locked?{display:'none'}:undefined}>
  <aside className="side"><button className="brand" onClick={()=>navigate('home')}><Emblem/><span><b>Bandroom</b><small>IELTS STUDY STUDIO</small></span></button>
  <div className="nav-label">WORKSPACE</div><nav>{tabs.map(([id,title,Icon])=><button key={id} aria-current={tab===id||(tab==='lesson'&&id==='home')?'page':undefined} className={'nav-item '+((tab===id||(tab==='lesson'&&id==='home'))?'selected':'')} onClick={()=>navigate(id)}><Icon size={18}/>{title}</button>)}</nav>
- <div className="sidebar-bottom"><div className="sidebar-target"><span>MY PROGRAMME</span><b>IELTS <em>{overallTarget.toFixed(1)}</em></b><small>62 课时学习计划</small></div><button className={'nav-item '+(tab==='settings'?'selected':'')} onClick={()=>navigate('settings')}><SlidersHorizontal size={17}/>训练设置</button><div className="profile"><span>{initialsOf(displayName||'Learner')}</span><div><b>{displayName||'学习者'}</b><small>个人学习空间</small></div></div></div>
+ <div className="sidebar-bottom"><div className="sidebar-target"><span>MY PROGRAMME</span><b>IELTS <em>{goalsState.overall.toFixed(1)}</em></b><small>62 课时学习计划</small></div><button className={'nav-item '+(tab==='settings'?'selected':'')} onClick={()=>navigate('settings')}><SlidersHorizontal size={17}/>训练设置</button><div className="profile"><span>{initialsOf(displayName||'Learner')}</span><div><b>{displayName||'学习者'}</b><small>个人学习空间</small></div></div></div>
  </aside>
  <div className="main-column"><header className="topbar"><span className="crumb"><span>学习工作台</span><ChevronRight size={13}/><b>{tabLabel}</b></span><span className="mobile-brand"><Emblem small/>Bandroom</span>
  {(inboxTasks.length>0||pollDegraded)&&<details className="inbox" onToggle={e=>{if(e.currentTarget.open)markInboxSeen()}}>
@@ -387,7 +434,7 @@ export default function Studio(){
  {s.finished&&s.day<62&&<section className="card nextbox"><div><div className="eyebrow">NEXT LESSON</div><h3>Day {s.day+1} · {nextReady?'从口语开始':'等待新课包'}</h3><p>{nextReady?'准备好再开始，开启后才会记录新课。':'可请 ChatGPT 教练为下一课添加新材料。'}</p></div>{nextReady&&<button className="primary" onClick={()=>void start()} disabled={pending}>开始 Day {s.day+1}<ArrowRight size={16}/></button>}{!nextReady&&<a className="secondary" target="_blank" rel="noreferrer" href="https://chatgpt.com/c/6adc0a0c-e9a4-83ec-96a3-ddef0fe89edd">打开教练对话<ArrowUpRight size={15}/></a>}</section>}
  <section className="card itinerary"><div className="section-head"><div><div className="eyebrow">Session plan</div><h2>本课路线</h2></div><span className="time-tag"><Clock3 size={14}/>{cap} 分钟预算</span></div>
  <div className="route-rows">{order.map((k,i)=>{const finished=stageDone(k),active=!s.finished&&k===stage;return <button key={k} disabled={!finished&&!active} onClick={()=>active?navigate('lesson'):archive(s.day)} className={'route-row '+(active?'active ':'')+(finished?'done':'')}><span className="route-mark">{finished?<Check size={15}/>:active?<AudioLines size={16}/>:String(i+1).padStart(2,'0')}</span><span className="route-name">{labels[k]} <small>{english[k]}</small></span><span className="route-status">{active?'当前':finished?'已完成':'待进行'}</span><span className="route-time">{mins[k]} min</span>{active?<ChevronRight size={16}/>:<span className="end-dot"/>}</button>})}</div></section>
- </div><aside className="desk-aside"><WeeklySpeakingCard entry={entry}/><section className="card progress-card"><div className="section-head"><div className="eyebrow">Programme</div><Flag size={16}/></div><h2>课程进度</h2><div className="big-count">{done}<small> / 62</small></div><div className="prog-track"><div style={{width:done/62*100+'%'}}/></div><div className="metric-note"><span>已打卡课时</span><b>{(done/62*100).toFixed(1)}%</b></div><div className="goal-split"/><div className="tiny-label"><Target size={15}/> 我的目标分数</div><Goals/></section>
+ </div><aside className="desk-aside"><WeeklySpeakingCard entry={entry}/><section className="card progress-card"><div className="section-head"><div className="eyebrow">Programme</div><Flag size={16}/></div><h2>课程进度</h2><div className="big-count">{done}<small> / 62</small></div><div className="prog-track"><div style={{width:done/62*100+'%'}}/></div><div className="metric-note"><span>已打卡课时</span><b>{(done/62*100).toFixed(1)}%</b></div><div className="goal-split"/><div className="tiny-label"><Target size={15}/> 我的目标分数</div><Goals goalMap={liveTargets}/></section>
  <section className="card focus-card"><div className="eyebrow"><span className="coral-dot"/>Coach’s note</div><h2>口语练习重点</h2><p>回答原因类问题时，先说出一个具体原因，再说明它可能带来什么后果。</p><div className="phrase">“One reason is that …”</div><button className="text-btn" onClick={()=>navigate('notes')}>打开错题手记 <ArrowUpRight size={14}/></button></section></aside></div>}
  {tab==='lesson'&&<><button className="back" onClick={()=>navigate('home')}><ArrowLeft size={16}/>今日练习</button><div className="page-intro"><div><div className="eyebrow"><span className="kicker-line"/>{dayName(s)} / {english[stage]}</div><h1>{labels[stage]}</h1><p>{s.day===11?'预警信号与判断':topic.theme}</p></div>{pill(s.finished?'已打卡':'进行中',!s.finished)}</div>
  {s.finished?<section className="card pad"><h2>本课已打卡</h2><button className="secondary" onClick={()=>archive(s.day)}>查看档案</button></section>:stage==='speak'?<Speaking account={account} key={account+"-"+s.day+"-"+refreshKey} day={s.day} entry={entry} prompt={topic.speaking} followup={s.day===11?part3:topic.followup} save={save} advance={()=>void advance()} feedback={feedback.filter(f=>f.day===s.day)}/>:stage!=='review'?<Exercise key={account+"-"+s.day+stage+"-"+refreshKey} account={account} day={s.day} stage={stage} entry={entry} completedDays={s.completed} save={save} advance={()=>void advance()}/>:<section className="card pad check-card"><div className="eyebrow">Final check-in</div><h2>给 Day {s.day} 收个尾</h2><p>回想一个下次能独立用出的表达，或一个仍需练习的问题。</p><label>一句复盘 <small>可选；保存后可把本题交给教练批改</small><textarea readOnly={pending||entry.reviewMemo!==undefined} value={entry.reviewMemo??memo} onChange={e=>setMemo(e.target.value)} placeholder="下次我想试着……"/></label>{entry.reviewMemo===undefined?<button className="secondary" disabled={pending||!memo.trim()} onClick={()=>void save({reviewMemo:memo.trim()})}>保存复盘，查看批改入口</button>:<AttemptFeedback field="reviewMemo"/>}<p className="muted">保存复盘和查看反馈不会完成本课；最终打卡由你确认。</p><label className="checkbox"><input type="checkbox" checked={check} onChange={e=>setCheck(e.target.checked)}/>我已完成本课核心练习，确认打卡 Day {s.day}。</label><button className="primary" disabled={!check||pending||unsavedMemo} onClick={()=>void finish()}>确认完成 Day {s.day}<CheckCheck size={17}/></button></section>}
@@ -402,7 +449,25 @@ export default function Studio(){
  {tab==='notes'&&<div className="notebook"><div className="note-picks">{notes.map((n,i)=><button className={i===note?'selected':''} key={n.word} onClick={()=>{setNote(i);setReply('');setResult(null)}}><span>0{i+1}</span>{n.word}</button>)}</div><section className="card pad"><div className="eyebrow">Active recall · Day {notes[note].day}</div><h2>{notes[note].word}</h2><p className="sample-line">{notes[note].cue}</p><label>凭记忆填入一个词<input value={reply} onChange={e=>{setReply(e.target.value);setResult(null)}} placeholder="Your answer" autoComplete="off"/></label><button className="primary" disabled={!reply.trim()||pending||result!==null} onClick={async()=>{const ok=reply.trim().toLowerCase()===notes[note].key,word=notes[note].word;if(await persist(p=>({...p,practice:{...p.practice,[word]:{count:(p.practice[word]?.count||0)+1,date:dayStamp(),lastCorrect:ok}}})))setResult(ok)}}>核对并记录<ArrowRight size={16}/></button>
  {result!==null&&<div className="notice"><b>{result?'答对了。':'参考答案为 '+notes[note].key+'。'}</b><p>{notes[note].after}</p><p>{notes[note].tip}</p></div>}<details><summary>回看纠错笔记<ChevronDown size={15}/></summary><p className="before">{notes[note].before}</p><p className="example">{notes[note].after}</p><p>{notes[note].tip}</p></details>
  {s.practice[notes[note].word]&&<small className="muted">已提交 {s.practice[notes[note].word].count} 次 · 最近 {s.practice[notes[note].word].date}</small>}</section></div>}
- {tab==='report'&&<><Reports account={account} s={s} persist={persist} pending={pending} feedback={feedback}/><SpeakingProgressPanel entry={entry}/><PronunciationProfilePanel feedback={feedback} onManageRecordings={()=>navigate('history')}/></>}
- {tab==='settings'&&<><section className="card pad settings"><div className="eyebrow">Course preferences</div><h2>考试与训练安排</h2><label>考试类型<select value={s.exam} onChange={e=>{const v=e.target.value as Ledger['exam'];void persist(p=>({...p,exam:v}))}}><option>未选择</option><option>Academic</option><option>General Training</option></select></label><p>确认后可用于安排对应的阅读整卷与 Writing Task 1。</p><div className="record-list">{[['整体目标','Overall '+overallTarget.toFixed(1)],['每课预算','通常 110 分钟，最高 120 分钟'],['新课第一项','口语 · 工作日 15–20 分钟，周末 25–30 分钟'],['课程日期','按北京时间记录首次分配'],['评估周期','每 7 天回顾，每 28 天合评'],['目标节点','2026 年 12 月 22 日'],['完成条件','核心练习已提交，并由你最终打卡']].map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div></section><BackupPanel account={account} onRestored={refresh}/></>}
+ {tab==='report'&&<><Reports account={account} s={s} persist={persist} pending={pending} feedback={feedback} goals={liveTargets} weeklyMinutes={weeklyMinutes}/><SpeakingProgressPanel entry={entry}/><PronunciationProfilePanel feedback={feedback} onManageRecordings={()=>navigate('history')}/></>}
+ {tab==='settings'&&<><section className="card pad settings"><div className="eyebrow">Course preferences</div><h2>考试与训练安排</h2><label>考试类型<select value={s.exam} onChange={e=>{const v=e.target.value as Ledger['exam'];void persist(p=>({...p,exam:v}));if(v==='Academic'||v==='General Training')setGoalsState(g=>({...g,exam:v}))}}><option>未选择</option><option>Academic</option><option>General Training</option></select></label><p>确认后可用于安排对应的阅读整卷与 Writing Task 1。</p>
+  <h3>个人 IELTS 目标设定（按账号保存）</h3>
+  <div className="target-grid" style={{marginBottom:12}}>
+   {([['listening','Listening'],['reading','Reading'],['writing','Writing'],['speaking','Speaking'],['overall','Overall']] as const).map(([key,label])=>(
+    <label key={key} style={{display:'flex',flexDirection:'column',gap:4}}><span>{label}</span>
+     <select value={goalsState[key]} onChange={e=>setGoalsState(g=>({...g,[key]:Number(e.target.value)}))}>
+      {[5,5.5,6,6.5,7,7.5,8,8.5,9].map(v=><option key={v} value={v}>{v.toFixed(1)}</option>)}
+     </select>
+    </label>
+   ))}
+   <label style={{display:'flex',flexDirection:'column',gap:4}}><span>目标考试日期</span>
+    <input type="date" value={goalsState.targetDate} onChange={e=>setGoalsState(g=>({...g,targetDate:e.target.value}))}/>
+   </label>
+  </div>
+  <div className="actions" style={{marginBottom:14}}>
+   <button type="button" className="primary" disabled={goalSaving} onClick={()=>void saveGoals()}>{goalSaving?'正在保存…':'保存我的 IELTS 目标'}</button>
+   {goalMsg&&<small role="status">{goalMsg}</small>}
+  </div>
+  <div className="record-list">{[['整体目标','Overall '+goalsState.overall.toFixed(1)],['每课预算','通常 110 分钟，最高 120 分钟'],['新课第一项','口语 · 工作日 15–20 分钟，周末 25–30 分钟'],['课程日期','按北京时间记录首次分配'],['评估周期','每 7 天回顾，每 28 天合评'],['目标节点',goalsState.targetDate||'未设置'],['完成条件','核心练习已提交，并由你最终打卡']].map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div></section><BackupPanel account={account} onRestored={refresh}/></>}
  </main><footer className="footer"><span><Mark/>Bandroom</span><small>PERSONAL IELTS STUDY STUDIO</small></footer></div></div></FeedbackProvider>
 }

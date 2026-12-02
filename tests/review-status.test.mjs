@@ -92,6 +92,11 @@ test("getReviewStatus is online with a fresh heartbeat and cloud mode is always 
   const cloud = await getReviewStatus("u-a", NOW);
   assert.equal(cloud.executor, "cloud");
   assert.equal(cloud.online, true);
+  globalThis.__reviewEnv = { BANDROOM_EXECUTOR: "hybrid" };
+  sql.prepare("UPDATE service_heartbeats SET status='stopped'").run();
+  const hybrid = await getReviewStatus("u-a", NOW);
+  assert.equal(hybrid.executor, "hybrid");
+  assert.equal(hybrid.online, true);
   globalThis.__reviewEnv = { BANDROOM_EXECUTOR: "none" };
   const none = await getReviewStatus("u-a", NOW);
   assert.equal(none.executor, "none");

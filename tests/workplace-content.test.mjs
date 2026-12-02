@@ -330,3 +330,78 @@ test("participation boundaries are the documented role exclusions", () => {
   assert.ok(has("project-manager", "postmortem"), "PM-project incident coordination");
   assert.ok(has("product-manager", "triage"), "PM-product bug prioritisation");
 });
+
+test("V3 P1 D1/D2/D3/E1 packs validate cleanly and obey Decision 4 editorial review gate", async () => {
+  const {
+    starterPacks,
+    managerPacks,
+    jobSearchPacks,
+    devopsAiPacks,
+    authoredWorkplaceContent,
+    seedableWorkplaceContent,
+    EDITORIAL_REVIEW_MANIFEST,
+    isScenarioApprovedForCatalog,
+  } = await import("../lib/workplace/content/index.ts");
+
+  assert.equal(starterPacks.length, 8);
+  assert.equal(managerPacks.length, 8);
+  assert.equal(jobSearchPacks.length, 16);
+  assert.equal(devopsAiPacks.length, 8);
+  assert.equal(authoredWorkplaceContent.length, 99 + 8 + 8 + 16 + 8);
+
+  // Unique IDs across all 139 authored packs.
+  assert.equal(new Set(authoredWorkplaceContent.map(s => s.id)).size, authoredWorkplaceContent.length);
+
+  // Every authored pack validates via parseScenario and obeys honesty word-bans.
+  const banRe = /\b(?:ielts|band\s*[0-9]|cefr|c[12]|b[12]|a[12])\b|雅思|流利度打分/i;
+  for (const input of authoredWorkplaceContent) {
+    const parsed = await parseScenario(input);
+    assert.ok(parsed.sha256.length === 64);
+    const blob = [parsed.situation.zh, parsed.situation.en, ...parsed.successCriteria].join(" ");
+    assert.ok(!banRe.test(blob), `${parsed.id} contains prohibited band/CEFR wording`);
+  }
+
+  // Starter packs: level === 'starter', estMinutes, meeting say avg <= 25 words.
+  for (const s of starterPacks) {
+    assert.equal(s.level, "starter");
+    assert.ok(s.tags?.includes("starter"));
+    const meeting = s.tasks.find(t => t.kind === "meeting");
+    if (meeting) {
+      const sayTurns = meeting.turns.filter(t => t.kind === "say");
+      const avg = sayTurns.reduce((n, t) => n + t.en.trim().split(/\s+/).length, 0) / sayTurns.length;
+      assert.ok(avg <= 25, `${s.id} starter meeting avg words ${avg.toFixed(1)} > 25`);
+    }
+  }
+
+  // D2 manager packs + D3 job-seeker + E1 devops-ai: level-scaled meeting density & genre checks.
+  for (const s of [...managerPacks, ...jobSearchPacks, ...devopsAiPacks]) {
+    const meeting = s.tasks.find(t => t.kind === "meeting");
+    if (meeting) {
+      const sayTurns = meeting.turns.filter(t => t.kind === "say");
+      const avg = sayTurns.reduce((n, t) => n + t.en.trim().split(/\s+/).length, 0) / sayTurns.length;
+      if (s.level === "working") {
+        assert.ok(avg >= 25 && avg <= 45, `${s.id} working meeting avg ${avg.toFixed(1)} outside 25..45`);
+      } else if (s.level === "advanced") {
+        assert.ok(avg >= 40, `${s.id} advanced meeting avg ${avg.toFixed(1)} < 40`);
+      }
+    }
+  }
+
+  const jobInterviewCount = jobSearchPacks.filter(s => !s.id.startsWith("job-writing-")).length;
+  const jobWriting = jobSearchPacks.filter(s => s.id.startsWith("job-writing-"));
+  assert.equal(jobInterviewCount, 10);
+  assert.equal(jobWriting.length, 6);
+  const genres = new Set(jobWriting.flatMap(s => s.tasks.filter(t => t.kind === "written-artifact").map(t => t.genre)));
+  for (const g of ["resume-bullet", "cover-note", "linkedin-summary", "follow-up-email"]) {
+    assert.ok(genres.has(g), `missing D3 writing genre ${g}`);
+  }
+
+  // Decision 4: D2/D3/E1 stay excluded from seedableWorkplaceContent without review records.
+  assert.equal(Object.keys(EDITORIAL_REVIEW_MANIFEST).length, 0);
+  assert.equal(seedableWorkplaceContent.length, 107);
+  const seedIds = new Set(seedableWorkplaceContent.map(s => s.id));
+  for (const gated of [...managerPacks, ...jobSearchPacks, ...devopsAiPacks]) {
+    assert.equal(isScenarioApprovedForCatalog(gated.id), false);
+    assert.equal(seedIds.has(gated.id), false, `${gated.id} leaked into seedable catalog without review`);
+  }
+});

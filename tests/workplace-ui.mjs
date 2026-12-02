@@ -52,34 +52,62 @@ const { default: Workplace } = await import('../.sites-runtime/tests/workplace-p
 
 const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 let root, calls, attemptBodies, statePuts, assignedPosts, mockAssignments, customCatalog, feedbackReady, customFeedbackResponse, customStatePayload, customReviewStatus;
+let profilePuts, customProfile, customAttemptResponse, customCatalogResponse, customStateResponse, quickprepPosts;
 const realFetch = globalThis.fetch;
 const mockFetch = async (url, init = {}) => {
   calls.push([String(url), init]);
-  if (String(url) === '/api/session') return response(200, { state: 'ok', reason: 'ok', user: { emailMasked: 'o***@example.com', role: 'learner' }, entitlements: { workplace: true, detectorSelfListen: false, contrastTts: false }, consent: { version: null, at: null, required: 'voice-processing-v1', valid: true }, expiresAt: null });
-  if (String(url) === '/api/workplace/review-status') return response(200, customReviewStatus ?? { executor: 'local', online: true, queued: 0, running: 0, etaSeconds: 0 });
-  if (String(url) === '/api/state') return response(200, customStatePayload ?? { account: 'owner-test', revision: 3 });
-  if (String(url) === '/api/workplace/catalog') return response(200, { scenarios: customCatalog ?? fixtures });
-  if (String(url).startsWith('/api/workplace/assignments')) {
+  const u = String(url);
+  if (u === '/api/session') return response(200, { state: 'ok', reason: 'ok', user: { emailMasked: 'o***@example.com', role: 'learner' }, entitlements: { workplace: true, detectorSelfListen: false, contrastTts: false }, consent: { version: null, at: null, required: 'voice-processing-v1', valid: true }, expiresAt: null });
+  if (u === '/api/workplace/review-status') return response(200, customReviewStatus ?? { executor: 'local', online: true, queued: 0, running: 0, etaSeconds: 0 });
+  if (u === '/api/state') return customStateResponse ?? response(200, customStatePayload ?? { account: 'owner-test', revision: 3 });
+  if (u === '/api/workplace/catalog') return customCatalogResponse ?? response(200, { scenarios: customCatalog ?? fixtures });
+  if (u === '/api/workplace/profile') {
+    if (init.method === 'PUT') {
+      const body = JSON.parse(init.body);
+      profilePuts.push(body);
+      customProfile = { ...(customProfile ?? { roleLens: null, startLevel: null, zhMode: null, playbackRate: 1, weeklyMinutes: null, targetDate: null, onboardedAt: null, updatedAt: null }), ...body, updatedAt: Date.now() };
+      return response(200, { account: 'owner-test', profile: customProfile });
+    }
+    return response(200, {
+      account: 'owner-test',
+      iaMode: 'routed',
+      profile: customProfile ?? { roleLens: null, startLevel: null, zhMode: null, playbackRate: 1, weeklyMinutes: null, targetDate: null, onboardedAt: 1700000, updatedAt: 1700000 },
+    });
+  }
+  if (u === '/api/workplace/quickprep') {
+    const body = JSON.parse(init.body);
+    quickprepPosts.push(body);
+    return response(200, {
+      source: 'template',
+      scenarioId: body.scenarioId,
+      brief: body.customContext,
+      openingLine: `Heads-up on ${body.customContext.topic}: aiming for ${body.customContext.goal}.`,
+      keyPhrases: ['Flagging a risk early — 提前暴露风险'],
+      anticipateQuestions: ['What is the rollback time?'],
+      fallbackClose: 'I will post a recap after the call.',
+      checklist: ['先说结论'],
+    });
+  }
+  if (u.startsWith('/api/workplace/assignments')) {
     if (init.method === 'POST') {
       const body = JSON.parse(init.body);
       assignedPosts.push(body);
       mockAssignments.push({ ...body, assignedAt: '2026-12-01T00:00:00Z' });
-      // Real route contract: assignScenario returns { assigned: boolean }, NOT
-      // the row. The UI must build its local card from the request it sent.
       return response(200, { assigned: true });
     }
     return response(200, { assignments: mockAssignments });
   }
-  if (String(url) === '/api/workplace/state') {
+  if (u === '/api/workplace/state') {
     const body = JSON.parse(init.body);
     statePuts.push(body);
     return response(200, { revision: (body.revision ?? 3) + 1, workplace: body.workplace });
   }
-  if (String(url) === '/api/workplace/attempt') {
+  if (u === '/api/workplace/attempt') {
+    if (customAttemptResponse) return customAttemptResponse();
     attemptBodies.push(JSON.parse(init.body));
     return response(200, { attemptId: 'v2:ui-test-' + attemptBodies.length, revision: 3 + attemptBodies.length });
   }
-  if (String(url).startsWith('/api/workplace/feedback')) {
+  if (u.startsWith('/api/workplace/feedback')) {
     if (customFeedbackResponse) return response(200, customFeedbackResponse);
     return feedbackReady
       ? response(200, { state: 'done', stage: 'explain', kind: 'text', feedback: [{ id: 'f1', feedback: '选 B 正确：提前暴露风险换取决策余量。', evidence: 'B', createdAt: '2026-11-30T00:00:00Z' }] })
@@ -92,7 +120,8 @@ const text = () => document.body.textContent;
 const button = label => [...document.querySelectorAll('button')].find(b => label instanceof RegExp ? label.test(b.textContent) : b.textContent === label);
 const flush = async () => act(async () => { await sleep(15); });
 const click = async target => { assert.ok(target, 'button not found'); assert.equal(target.disabled, false); await act(async () => target.click()); await flush(); };
-async function mount() {
+async function mount(path = '/workplace/library') {
+  window.history.replaceState(null, '', path);
   root = createRoot(document.getElementById('root'));
   await act(async () => root.render(createElement(Workplace)));
   await flush();
@@ -105,24 +134,26 @@ beforeEach(() => {
   statePuts = [];
   assignedPosts = [];
   mockAssignments = [];
+  profilePuts = [];
+  quickprepPosts = [];
   customCatalog = null;
+  customProfile = null;
+  customAttemptResponse = null;
+  customCatalogResponse = null;
+  customStateResponse = null;
   feedbackReady = true;
   customFeedbackResponse = null;
   customStatePayload = null;
   customReviewStatus = null;
   localStorage.clear();
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(null, '', '/workplace/library');
   globalThis.fetch = mockFetch;
 });
 afterEach(async () => { await unmount(); globalThis.fetch = realFetch; });
 
-test('map presents the 学→练→用 ladder, not parallel mode buttons', async () => {
-  await mount();
-  assert.ok(text().includes('① 学短语'), 'ladder step 1');
-  assert.ok(text().includes('② 独白排练'), 'ladder step 2');
-  assert.ok(text().includes('③ 会议实战'), 'ladder step 3');
-  assert.ok(text().includes('问答强化是会议的问答子模式'), 'conversation repositioned');
-  // Stage chips on cards; the old standalone 🎭 对话 badge is gone.
+test('library presents the 学→练→用 ladder stage badges, not parallel mode buttons', async () => {
+  await mount('/workplace/library');
+  assert.ok(text().includes('① 学短语'), 'learn chip');
   assert.ok(text().includes('② 练 · 独白+问答'), 'flagship rehearse chip');
   assert.ok(text().includes('③ 用 · 会议'), 'meeting use chip');
   assert.ok(!text().includes('🎭 对话'), 'no parallel conversation badge');
@@ -139,9 +170,9 @@ test('role switch still filters the catalog', async () => {
 test('scenario page organises tasks into the three ladder stages', async () => {
   await mount();
   await click([...document.querySelectorAll('.scard')].find(c => c.textContent.includes('前端')));
-  assert.ok(text().includes('学 · 短语与语气'), 'learn stage');
-  assert.ok(text().includes('练 · 独白排练 → 问答强化'), 'rehearse stage');
-  assert.ok(text().includes('用 · 会议模拟与异步输出'), 'use stage');
+  assert.ok(text().includes('① 学'), 'learn stage');
+  assert.ok(text().includes('② 练'), 'rehearse stage');
+  assert.ok(text().includes('③ 用'), 'use stage');
   assert.ok(text().includes('常用搭配'), 'collocations rendered');
   const conv = button(/问答强化/);
   assert.ok(conv, 'conversation drill button');
@@ -164,13 +195,11 @@ test('async-writing pack keeps the ladder without a meeting stage task', async (
 
 test('difficulty gradient: level chips filter the catalog and badge the cards', async () => {
   await mount();
-  // Fixtures: standup-backend (foundation), standup-frontend (foundation),
-  // async-message-backend (foundation) — all foundation, so 进阶 empties the map.
   assert.ok(button('全部难度'), 'level filter row');
   assert.ok(button('入门') && button('进阶') && button('高阶'), 'three levels');
   assert.ok(text().includes('入门'), 'level badge on cards');
   await click(button('进阶'));
-  assert.ok(text().includes('当前角色 × 难度组合暂无已发布的场景包'), 'empty state for filtered-out level');
+  assert.ok(text().includes('当前筛选条件下暂无场景'), 'empty state for filtered-out level');
   await click(button('入门'));
   assert.ok([...document.querySelectorAll('.scard')].length === 3, 'foundation packs restored');
 });
@@ -182,7 +211,7 @@ test('feedback view shows the success-criteria reference panel', async () => {
   await click(button(/理解自测/));
   await click([...document.querySelectorAll('[role="radio"]')][1]);
   await click(button(/提交选择并获取讲解/));
-  assert.ok(text().includes('任务成功标准对照'), 'criteria reference panel in feedback');
+  assert.ok(text().includes('任务成功标准'), 'criteria reference panel in feedback');
   assert.ok(text().includes('进展与计划简洁对照'), 'actual criterion listed');
 });
 
@@ -218,12 +247,11 @@ test('Phase A1: daily tier sorts standup before async-message and hides internal
 });
 
 test('Phase A1: role selection persists across remount via localStorage', async () => {
-  await mount();
+  await mount('/workplace/library');
   await click(button('后端'));
   await unmount();
-  window.history.replaceState(null, '', '/');
-  await mount();
-  assert.equal(button('后端').getAttribute('aria-selected'), 'true', 'role restored from localStorage');
+  await mount('/workplace/library');
+  assert.equal(button('后端').getAttribute('aria-pressed'), 'true', 'role restored from localStorage');
   assert.ok(!text().includes('前端工程师'), 'non-selected role still filtered out');
 });
 
@@ -302,7 +330,7 @@ test('Phase A4: waiting state shows human-readable stage progress instead of raw
   assert.ok(!text().includes('每 2.5 秒轮询一次'), 'raw polling jargon removed');
 });
 
-test('Phase A1 & A3: resume banner appears from server lastAttempt and meeting defaults to non-blocking continuous flow', async () => {
+test('Phase A1 & A3: resume banner appears on Today home and meeting defaults to non-blocking continuous flow', async () => {
   customStatePayload = {
     account: 'owner-test',
     revision: 5,
@@ -312,10 +340,12 @@ test('Phase A1 & A3: resume banner appears from server lastAttempt and meeting d
       },
     },
   };
-  await mount();
-  assert.ok(text().includes('继续上次排练'), 'resume banner rendered from server state');
-  assert.ok(text().includes('已练过'), 'practiced badge shown on scenario card');
-  await click(button(/继续排练/));
+  await mount('/workplace');
+  assert.ok(text().includes('继续上次'), 'resume banner rendered from server state on Today home');
+  await click(button(/场景库/));
+  assert.ok(text().includes('已练过'), 'practiced badge shown on scenario card in Library');
+  const card = [...document.querySelectorAll('.scard')].find(c => c.textContent.includes('每日站会') && c.textContent.includes('后端'));
+  await click(card);
   await click(button(/会议模拟/));
   assert.ok(text().includes('逐轮等反馈模式（默认连贯不中断）'), 'pace toggle defaults to non-blocking continuous mode');
   assert.ok(text().includes('提交本回合并继续会议'), 'non-blocking submit CTA rendered');
@@ -408,7 +438,7 @@ test('Phase B4: personal phrasebook saves phrases via PUT /api/workplace/state a
   assert.equal(statePuts[0].workplace.phrasebook.length, 1);
   assert.ok(text().includes('★ 已藏'), 'saved state reflected');
   // Return to hub and open phrasebook tab
-  const backLink = [...document.querySelectorAll('.crumb a')].find(a => a.textContent === '职场英语');
+  const backLink = [...document.querySelectorAll('.crumb a')].find(a => a.textContent === '今日排练');
   assert.ok(backLink, 'workplace crumb link');
   await act(async () => backLink.click());
   await flush();
@@ -418,27 +448,20 @@ test('Phase B4: personal phrasebook saves phrases via PUT /api/workplace/state a
   assert.ok(text().includes('还没有收藏句式'), 'phrase removed cleanly');
 });
 
-test('Phase C3: weekly rehearsal pack generates role-matched assignments and launches 5-minute quick prep', async () => {
-  await mount();
-  assert.ok(text().includes('本周排练包'), 'weekly rehearsal pack bar rendered on map');
-  await click(button(/一键生成本周 3 场排练/));
-  assert.ok(assignedPosts.length >= 1, 'POST /api/workplace/assignments called');
-  assert.ok(text().includes('待排练'), 'assigned cards appear in weekly strip');
-  // Regression (prod acceptance 2026-12-01): the POST route returns a boolean,
-  // so cards must still render surface titles and launch ops from the request.
+test('Phase C3: Today home shows weekly rehearsal pack and launches 5-minute rehearsal (?quick=1)', async () => {
+  await mount('/workplace');
+  assert.ok(text().includes('本周建议 3 项'), 'weekly rehearsal pack rendered on Today home');
   const wcards = [...document.querySelectorAll('.wcard')];
   assert.ok(wcards.length >= 3, 'three weekly cards rendered');
-  assert.ok(wcards.every(c => (c.querySelector('b')?.textContent ?? '').trim().length > 0),
-    'every weekly card shows a surface title (boolean assigned contract)');
-  assert.ok(wcards.every(c => c.querySelector('.wcard-ops')), 'every weekly card keeps launch ops');
-  assert.ok(button(/去排练/), 'weekly card 去排练 button present');
-  // Launch 5-minute quick prep straight from the weekly strip
-  await click(button(/5 分钟磨枪/));
-  assert.ok(text().includes('5 分钟临阵磨枪'), 'quick prep view opened');
-  assert.ok(text().includes('Step 1 · 1 分钟听顺核心 3 句'), 'step 1 phrases shown');
-  assert.ok(text().includes('Step 2 · 2 分钟热身开口'), 'step 2 spoken recorder shown');
-  assert.ok(text().includes('Step 3 · 明天上会小抄卡'), 'step 3 copyable cheat card shown');
-  assert.ok(button(/复制上会小抄/), 'one-click copy cheat sheet button');
+  assert.ok(wcards.every(c => (c.querySelector('b')?.textContent ?? '').trim().length > 0), 'every weekly card shows surface title');
+  assert.ok(button(/进入排练/), 'weekly card 进入排练 button present');
+  // Launch 5-minute rehearsal straight from Today / weekly strip
+  await click(button(/5 分钟排练（会前热身）/));
+  assert.ok(text().includes('5 分钟排练 ·'), 'quick rehearsal view opened');
+  assert.ok(text().includes('Step 1 · 会前定制背景'), 'step 1 phrases & custom generator shown');
+  assert.ok(text().includes('Step 2 · 2 分钟试说录音'), 'step 2 spoken recorder shown');
+  assert.ok(text().includes('Step 3 · 明天开会前 1 分钟速览小抄'), 'step 3 copyable cheat card shown');
+  assert.ok(button(/一键复制小抄/), 'one-click copy cheat sheet button');
 });
 
 test('Phase C2 & C4: release-signoff studio chrome and fail-closed sanitized custom meeting context', async () => {
@@ -508,4 +531,123 @@ test('V3 B2/C1: empty catalog avoids internal jargon; practice and feedback show
   await click(button(/提交并获取反馈/));
   assert.ok(text().includes('排队 2 项'), 'feedback wait panel shows queue count');
   assert.ok(text().includes('预计约 2 分钟'), 'feedback wait panel shows ETA');
+});
+
+test('V3 D1/F1: starter placement quiz saves workplace_profile without IELTS/CEFR labels and recommends starter pack', async () => {
+  const starterStandup = await parseScenario(workplaceContent.find(s => s.id === 'starter-standup-backend' || s.id === 'standup-backend'));
+  const { starterPacks } = await import('../lib/workplace/content/starter-packs.ts');
+  const starterFixture = await parseScenario(starterPacks[0]);
+  customCatalog = [starterFixture, ...fixtures];
+  customProfile = { roleLens: null, startLevel: null, zhMode: null, playbackRate: 1, weeklyMinutes: null, targetDate: null, onboardedAt: null, updatedAt: null };
+
+  await mount('/workplace');
+  assert.ok(text().includes('3 分钟定制起步路线'), 'starter quiz renders when onboardedAt is null');
+  assert.ok(!/\b(?:B1|B2|C1|IELTS)\b/i.test(text()), 'quiz and Today UI omit CEFR/IELTS labels');
+  await click(button(/刚起步 · 想从 3 句简单短英热身/));
+  await click(button(/每周 30 分钟/));
+  await click(button(/保存起点并推荐今日场景/));
+
+  assert.equal(profilePuts.length, 1);
+  assert.equal(profilePuts[0].startLevel, 'starter');
+  assert.equal(profilePuts[0].weeklyMinutes, 30);
+  assert.ok(typeof profilePuts[0].onboardedAt === 'number');
+  assert.ok(text().includes('零基础热身优先'), 'Today hero adapts to starter priority');
+  assert.ok(starterStandup.id.length > 0);
+});
+
+test('V3 F1: Library filter parameters (?role=&level=) persist across Back/Forward popstate and ?quick=1 3-click rehearsal works', async () => {
+  const { starterPacks } = await import('../lib/workplace/content/starter-packs.ts');
+  const starterFixture = await parseScenario(starterPacks[0]);
+  customCatalog = [starterFixture, ...fixtures];
+  await mount('/workplace/library');
+
+  await click(button('后端'));
+  await click(button('入门'));
+  assert.ok(window.location.search.includes('role=backend'), 'URL reflects role filter');
+  assert.ok(window.location.search.includes('level=foundation'), 'URL reflects level filter');
+  const savedLibraryUrl = window.location.pathname + window.location.search;
+
+  await click([...document.querySelectorAll('.scard')].find(c => c.textContent.includes('每日站会')));
+  assert.ok(window.location.pathname.includes('/workplace/s/'), 'navigates to scenario URL');
+
+  // Simulate browser Back to library with preserved query filters
+  window.history.replaceState(null, '', savedLibraryUrl);
+  await act(async () => {
+    window.dispatchEvent(new dom.window.Event('popstate'));
+  });
+  await flush();
+  assert.equal(button('后端').getAttribute('aria-pressed'), 'true', 'role filter restored on Back');
+  assert.equal(button('入门').getAttribute('aria-pressed'), 'true', 'level filter restored on Back');
+
+  await unmount();
+  // ?quick=1 direct link launches 3-click rehearsal card generator
+  await mount('/workplace/s/standup-backend?quick=1');
+  assert.ok(text().includes('5 分钟排练 · 每日站会'), '?quick=1 opens QuickPrep directly');
+  const setInput = async (selector, value) => {
+    const el = document.querySelector(selector);
+    const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { setter.call(el, value); el.dispatchEvent(new dom.window.Event('input', { bubbles: true })); });
+    await flush();
+  };
+  await setInput('input[aria-label="自定义会议主题"]', 'Latency spike review');
+  await setInput('input[aria-label="自定义会议目标"]', 'Agree on canary rollback criteria');
+  await click(button(/生成我的 5 分钟排练卡/));
+  assert.equal(quickprepPosts.length, 1);
+  assert.ok(text().includes('Heads-up on Latency spike review'), 'tailored rehearsal card rendered');
+});
+
+test('V3 F1/Decision-9: Settings & Practice persist zhMode + 0.85x/1x/1.15x playbackRate (no 0.8x) and ?ia=legacy works', async () => {
+  customProfile = { roleLens: 'backend', startLevel: 'working', zhMode: null, playbackRate: 1, weeklyMinutes: 60, targetDate: null, onboardedAt: 1700000, updatedAt: 1700000 };
+  await mount('/workplace/settings');
+  assert.ok(!text().includes('0.8×'), 'Decision 9: never offer 0.8x playback speed');
+  assert.ok(text().includes('0.85×') && text().includes('1×') && text().includes('1.15×'), 'exact 3 allowed speeds rendered');
+  await click(button(/0.85×/));
+  await click(button(/中英对照/));
+  assert.equal(profilePuts.find(p => p.playbackRate === 0.85)?.playbackRate, 0.85);
+  assert.equal(profilePuts.find(p => p.zhMode === 'all')?.zhMode, 'all');
+
+  await unmount();
+  await mount('/workplace?ia=legacy');
+  assert.ok(text().includes('高频日常'), '?ia=legacy renders full scenario map directly');
+});
+
+test('V3 F1: explicit friendly error states (401/403/428/429/422/503) and zero internal jargon across workspace', async () => {
+  // Check forbidden internal strings never leak on Today, Library, or Settings
+  await mount('/workplace');
+  for (const banned of ['publish_scenario', 'sign_in_required', 'rubricRef', 'Quick Prep', '磨枪', 'IELTS 备考', '0.8×']) {
+    assert.ok(!text().includes(banned), `Today view contains forbidden term: ${banned}`);
+  }
+  await unmount();
+
+  // Check catalog/state HTTP error mapping (401, 403, 428, 503)
+  const cases = [
+    [401, '登录已过期'],
+    [403, '暂无职场英语访问权限'],
+    [428, '请刷新页面后重试'],
+    [503, '服务暂时维护或繁忙'],
+  ];
+  for (const [status, expectedMsg] of cases) {
+    customStateResponse = response(status, { error: 'internal_code' });
+    await mount('/workplace');
+    assert.ok(text().includes(expectedMsg), `HTTP ${status} shows "${expectedMsg}" cleanly`);
+    assert.ok(!text().includes('internal_code'), `HTTP ${status} never leaks raw error code`);
+    await unmount();
+  }
+  customStateResponse = null;
+
+  // Check 422 & 429 on /api/workplace/attempt
+  await mount('/workplace/s/async-message-backend');
+  await click(button(/异步写作/));
+  const textarea = document.querySelector('textarea');
+  const taSetter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set;
+  await act(async () => { taSetter.call(textarea, 'Done with migration tests; next deploying.'); textarea.dispatchEvent(new dom.window.Event('input', { bubbles: true })); });
+  await flush();
+
+  customAttemptResponse = () => response(422, { error: 'validation_failed', message: '输入格式不符要求' });
+  await click(button(/提交并获取反馈/));
+  assert.ok(text().includes('输入格式不符要求'), 'HTTP 422 displays user-facing guidance');
+
+  customAttemptResponse = () => response(429, { error: 'quota_exceeded' });
+  await click(button(/提交并获取反馈/));
+  assert.ok(text().includes('上限'), 'HTTP 429 displays quota ceiling guidance');
 });
