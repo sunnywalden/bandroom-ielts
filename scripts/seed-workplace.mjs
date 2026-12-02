@@ -52,7 +52,7 @@ registerHooks({
   },
 });
 
-const { workplaceContent } = await import("../lib/workplace/content/index.ts");
+const { seedableWorkplaceContent } = await import("../lib/workplace/content/index.ts");
 const { parseScenario } = await import("../lib/workplace/scenario.ts");
 
 function sqlString(value) {
@@ -91,7 +91,7 @@ export function buildSeedSql(scenarios, now = new Date().toISOString()) {
 }
 
 async function main() {
-  const scenarios = await Promise.all(workplaceContent.map(entry => parseScenario(entry)));
+  const scenarios = await Promise.all(seedableWorkplaceContent.map(entry => parseScenario(entry)));
   const sql = buildSeedSql(scenarios);
   mkdirSync(dirname(outFile), { recursive: true });
   writeFileSync(outFile, sql);
@@ -100,7 +100,7 @@ async function main() {
     console.log("dry-run only; pass --apply to write the global catalog");
     return;
   }
-  const execute = [wranglerBin, "d1", "execute", database, "--file", outFile];
+  const execute = [wranglerBin, "d1", "execute", database, "--yes", "--file", outFile];
   if (!local) execute.push("--remote");
   const result = spawnSync(process.execPath, execute, { stdio: "inherit" });
   if (result.status !== 0) {

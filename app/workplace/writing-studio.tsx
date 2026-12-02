@@ -51,6 +51,30 @@ const GENRE_META: Record<WritingGenre, { badge: string; title: string; placehold
     placeholderHint: '明确放行结论（Go / Conditional Go / No-Go）→ 验证范围 → 已知风险与缓解 → 回滚触发器',
     chips: ['Decision: Conditional Go — ', 'Tested scope: ', 'Known risks & mitigation: ', 'Rollback trigger: '],
   },
+  'resume-bullet': {
+    badge: 'Resume Achievement Bullet',
+    title: '英文简历成果条目工作台',
+    placeholderHint: '强动词开头 → 具体系统动作/范围 → 可验证工程结果（无虚构指标）',
+    chips: ['Led ', 'Redesigned ', 'Reduced ', 'Automated '],
+  },
+  'cover-note': {
+    badge: 'Role Application Cover Note',
+    title: '职位申请简短自荐信工作台',
+    placeholderHint: '匹配该岗位的 1 段核心经验 → 可验证项目证据 → 礼貌收尾与期望沟通',
+    chips: ['Reaching out regarding ', 'In my recent role, I ', 'Would welcome a chat about '],
+  },
+  'linkedin-summary': {
+    badge: 'Profile About Summary',
+    title: '英文职业简介（Summary）工作台',
+    placeholderHint: '专注方向与定位 → 2 个可验证代表项目范围 → 寻求合作的团队环境',
+    chips: ['Backend & platform engineer focused on ', 'Recent work includes ', 'Looking to contribute to '],
+  },
+  'follow-up-email': {
+    badge: 'Post-Interview Follow-up',
+    title: '面试后感谢与补充跟进邮件',
+    placeholderHint: '感谢沟通 → 点出 1 个具体讨论话题 → 礼貌重申兴趣与后续配合',
+    chips: ['Thank you for speaking with me today about ', 'I especially enjoyed discussing ', 'Please let me know if '],
+  },
 };
 
 function countWords(text: string): number {

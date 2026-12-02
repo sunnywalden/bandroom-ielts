@@ -6,6 +6,7 @@ import { getTenantDb } from "@/db";
 import { automationHeartbeats, learnerStates, reviewTasks, teacherFeedback, teacherLessons } from "@/db/schema";
 import { getExercises, type Lesson } from "@/app/curriculum";
 import { targets, overallTarget } from "@/app/goals";
+import { defaultLearnerGoals, goalsToTargetMap, readLearnerGoals } from "./goals";
 import { coachingContentViolation } from "./content-rules";
 import { isWritingFeedback } from "./writing-feedback";
 import { isRecheckSnapshot } from "./writing-recheck";
@@ -344,7 +345,9 @@ async function studySession(userId:string, selected?:number, inspect=false, atte
     try{if(!env.BUCKET)throw Error();recovery=await listRecoverable(env.BUCKET,userId,ledger,day,phase);}
     catch{recovery={phase,items:[],complete:false,error:"lookup_unavailable"};}
   }
-  return {...(recovery?{recordingRecovery:recovery}:{}),revision, targets:{...targets,Overall:overallTarget}, checkpoint:{day:ledger.day,stage:ledger.stage,finished:ledger.finished,
+  const learnerGoalData = await readLearnerGoals(userId).catch(() => defaultLearnerGoals());
+  const sessionTargets = learnerGoalData.updatedAt ? goalsToTargetMap(learnerGoalData) : { ...targets, Overall: overallTarget };
+  return {...(recovery?{recordingRecovery:recovery}:{}),revision, targets:sessionTargets, checkpoint:{day:ledger.day,stage:ledger.stage,finished:ledger.finished,
     completed:ledger.completed,started:ledger.started,checked:ledger.checked,exam:ledger.exam}, day,
     entry:ledger.entries[day]??{}, history:oldResults[day]??[],
     ...writings[day] && {writingSamples:{original:writings[day][0],revision:writings[day][1]}},

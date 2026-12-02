@@ -192,9 +192,9 @@ try{
   equal(plan.config.d1_databases[0].migrations_dir,join(root,'drizzle'));
   equal(plan.config.r2_buckets[0].bucket_name,'r2-test');
   equal(plan.config.routes[0].pattern,'bandroom.test');
-  equal(plan.migrations.length >= 20, true, 'all drizzle migrations including V3 0018/0019 are planned');
+  equal(plan.migrations.length >= 21, true, 'all drizzle migrations including V3 0020 are planned');
   equal(plan.migrations[0],'0000_left_logan.sql');
-  equal(plan.migrations.at(-1),'0019_workplace_global_catalog.sql');
+  equal(plan.migrations.at(-1),'0020_workplace_profile_and_goals.sql');
   ok(plan.configPath.startsWith(join(deployFixture,'server')));
   ok(existsSync(plan.configPath));
   equal(JSON.parse(await readFile(plan.configPath,'utf8')).workers_dev,false);

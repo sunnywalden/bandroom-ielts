@@ -5,6 +5,9 @@ import { getTenantDb } from "@/db";
 import { learnerStates } from "@/db/schema";
 import { hash, uuid } from "@/lib/backup-format";
 import { findSubmission, submitReview } from "@/lib/review-jobs";
+import { findReviewTaskByAttempt, readServiceHeartbeat, type ReviewTaskDb } from "@/lib/review-tasks";
+import { heartbeatOnline } from "@/lib/review-status";
+import { cloudExecutorMode, HYBRID_SPOKEN_WAIT_MS } from "@/lib/executor/cloud-review";
 import { requireUserScope } from "@/lib/route-guard";
 import { requireWorkplace } from "@/lib/workplace/entitlement";
 import { readScenario } from "@/lib/workplace/catalog";
@@ -140,5 +143,29 @@ export async function POST(request: Request) {
     context,
     ...(recording && { recording }),
   }, env.ANALYSIS_BUNDLE_VERSION);
-  return result ? receipt(result) : json({ error: "revision_conflict" }, 409);
+  if (!result) return json({ error: "revision_conflict" }, 409);
+
+  const execMode = cloudExecutorMode(env);
+  if (env.REVIEW_QUEUE && (execMode === "cloud" || execMode === "hybrid")) {
+    try {
+      const taskClient = db.$client as unknown as ReviewTaskDb;
+      const task = await findReviewTaskByAttempt(taskClient, user.userId, result.id);
+      if (task && task.contextKind === "workplace" && (task.state === "queued" || task.state === "retry_wait")) {
+        const localOnline = isSpoken && execMode === "hybrid"
+          ? heartbeatOnline(await readServiceHeartbeat(taskClient))
+          : false;
+        const delaySeconds = localOnline ? Math.round(HYBRID_SPOKEN_WAIT_MS / 1000) : 0;
+        await env.REVIEW_QUEUE.send(
+          { taskId: task.id, userId: user.userId },
+          delaySeconds > 0 ? { delaySeconds } : undefined,
+        );
+        console.log(JSON.stringify({ event: "review_enqueued", taskId: task.id, executor: execMode, delaySeconds }));
+      }
+    } catch (error) {
+      // Cron overdue sweep (findDueWorkplaceTasks) recovers any missed enqueue.
+      console.error("workplace enqueue failed", error);
+    }
+  }
+
+  return receipt(result);
 }

@@ -41,6 +41,8 @@ const TENANT_TABLES = [
   "review_tasks", "review_receipts", "analysis_artifacts", "personal_calibration",
   "calibration_candidates", "calibration_events", "automation_heartbeats",
   "user_cost_ledger", "consent_events", "scheduler_heartbeats", "user_tokens",
+  "workplace_scenarios", "workplace_assignments", "workplace_profile",
+  "learner_goals", "user_entitlements",
 ];
 
 function makeEnv() {
@@ -194,6 +196,26 @@ function seedTenant(sql, userId) {
     .run(`auto-${userId}`, userId, "ok");
   sql.prepare("INSERT INTO user_tokens(id,user_id,token_hash,label,created_at) VALUES (?,?,?,?,?)")
     .run(`tok-${userId}`, userId, `hash-${userId}`, "test", now);
+  sql.prepare(`INSERT INTO workplace_scenarios
+    (user_id,id,version,sha256,surface,role_lens,payload_json,provenance,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?)`)
+    .run(userId, `sc-${userId}`, "v1", `sha-${userId}`, "standup", "backend", JSON.stringify({ id: `sc-${userId}` }), "original", "2026-12-01");
+  sql.prepare(`INSERT INTO workplace_assignments
+    (user_id,scenario_id,scenario_version,week_key,state,created_at)
+    VALUES (?,?,?,?,?,?)`)
+    .run(userId, `sc-${userId}`, "v1", "2026-W49", "assigned", "2026-12-01");
+  sql.prepare(`INSERT INTO workplace_profile
+    (user_id,role_lens,start_level,zh_mode,playback_rate,weekly_minutes,target_date,onboarded_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?)`)
+    .run(userId, "backend", "starter", "all", 1, 120, "2027-06-01", now, now);
+  sql.prepare(`INSERT INTO learner_goals
+    (user_id,exam,listening,reading,writing,speaking,overall,target_date,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?)`)
+    .run(userId, "Academic", 7.5, 8.0, 7.0, 7.0, 7.5, "2027-06-01", now);
+  sql.prepare(`INSERT INTO user_entitlements
+    (user_id,feature,granted_by,granted_at,revoked_at)
+    VALUES (?,?,?,?,NULL)`)
+    .run(userId, "workplace", "system", now);
   return { jobId, taskId, receiptId, feedbackId };
 }
 
@@ -205,6 +227,7 @@ function seedObjects(bucket, userId) {
   const uid = encodeURIComponent(userId);
   bucket.seed(`speaking/${uid}/rec-a`, "audio-a-" + userId);
   bucket.seed(`review-checkpoints/${uid}/task-a/digest-a`, "checkpoint-a-" + userId);
+  bucket.seed(`workplace/${uid}/wp-a`, "workplace-audio-" + userId);
 }
 
 function failingDb(base, match) {
@@ -261,7 +284,8 @@ test("exportDsr (format 5) includes every tenant table, an R2 manifest, and no t
     "review_tasks", "review_receipts", "analysis_artifacts", "analysis_events",
     "personal_calibration", "calibration_candidates", "calibration_events",
     "automation_heartbeats", "user_cost_ledger", "consent_events",
-    "scheduler_heartbeats", "users",
+    "scheduler_heartbeats", "workplace_scenarios", "workplace_assignments",
+    "workplace_profile", "learner_goals", "user_entitlements", "users",
   ];
   for (const table of expectedTables) {
     assert.ok(Array.isArray(out.tables[table]), `table ${table} present`);
@@ -271,6 +295,7 @@ test("exportDsr (format 5) includes every tenant table, an R2 manifest, and no t
   assert.equal(out.tables.users[0].email_normalized, `${userId}@example.com`);
   assert.equal(out.r2.speaking.length, 1);
   assert.equal(out.r2.reviewCheckpoints.length, 1);
+  assert.equal(out.r2.workplace.length, 1);
   assert.ok(out.r2.speaking[0].key.startsWith(`speaking/${encodeURIComponent(userId)}/`));
   assert.ok(out.r2.speaking[0].size > 0);
   assert.ok(out.r2.speaking[0].etag);
@@ -340,6 +365,10 @@ test("runDsrDelete removes tenant rows, pseudonymises audit rows, clears R2 and 
   const manifest = JSON.parse(job.manifest_json);
   assert.equal(manifest.r2.speaking, 1);
   assert.equal(manifest.r2.reviewCheckpoints, 1);
+  assert.equal(manifest.r2.workplace, 1);
+  assert.equal(manifest.workplace_profile, 1);
+  assert.equal(manifest.learner_goals, 1);
+  assert.equal(manifest.user_entitlements, 1);
   assert.equal(manifest.pseudonymized.analysis_events, 1);
   assert.equal(manifest.analysis_artifacts, 1);
   assert.equal(manifest.tombstoned, true);

@@ -48,6 +48,21 @@ const ALLOWLIST = [
   },
   {
     file: "lib/review-tasks.ts",
+    match: /FROM review_tasks WHERE id=\?/,
+    reason: "V3 C2 getReviewTaskByIdCrossTenant reads by taskId before Queue ownership verification",
+  },
+  {
+    file: "lib/review-tasks.ts",
+    match: /WHERE id=\? AND context_kind=\?/,
+    reason: "V3 C2 claimTaskById atomically claims one verified workplace Queue task",
+  },
+  {
+    file: "lib/review-tasks.ts",
+    match: /WHERE context_kind='workplace'/,
+    reason: "V3 C2 findDueWorkplaceTasks sweeps overdue workplace tasks for cron requeue",
+  },
+  {
+    file: "lib/review-tasks.ts",
     match: /INSERT INTO analysis_artifacts/,
     reason: "saveReviewCheckpoint scopes via the shared `active` predicate (id/user_id/fence/lease)",
   },

@@ -21,15 +21,17 @@ type Test={id:string;skill:Skill;date:string;exam:string;source:string;raw?:numb
 type Line={date:string;day?:number;kind:Skill|"词汇"|"综合";text:string};
 type Digest={from:string;to:string;lines:Line[];tests:Test[];recall:[number,number];applications:number;priorities:string[];comments:Feedback[]};
 type Stored={created:string;updated:string;week:Digest;cycle?:Digest};
+export type GoalTargets={Listening:number;Reading:number;Writing:number;Speaking:number};
+export type WeeklyMinutesSummary={windowDays:number;ieltsMinutes:number;workplaceMinutes:number;totalMinutes:number;ieltsAttempts:number;workplaceAttempts:number;estimateBasis?:string};
 export type ReportState=Ledger&{reports?:Record<string,unknown>;fullTests?:Test[];workplace?:WorkplaceNamespace};
 type State=ReportState;
-type Props={account:string;s:State;pending:boolean;feedback:Feedback[];persist:(make:(prev:State)=>State)=>Promise<boolean>};
+type Props={account:string;s:State;pending:boolean;feedback:Feedback[];goals?:GoalTargets;weeklyMinutes?:WeeklyMinutesSummary|null;persist:(make:(prev:State)=>State)=>Promise<boolean>};
 const historyDates:Record<number,string>=sampleHistory;
 const kinds:Record<string,Skill>={listen:"Listening",read:"Reading",write:"Writing",speak:"Speaking"};
 const toDate=(s:string)=>s.length===10?s:Number.isFinite(Date.parse(s))?dayStamp(new Date(s)):"";
 const inRange=(d:string,from:string,to:string)=>Boolean(d)&&d>=from&&d<=to;
 const conditions:Record<Skill,string>={Listening:"独立完成完整 40 题，录音只播一遍",Reading:"连续 60 分钟，独立完成完整 40 题",Writing:"连续 60 分钟，独立完成 Task 1 和 Task 2",Speaking:"一次连续完成 Part 1–3，实际作答 11–14 分钟，保留原始音频"};
-function makeDigest(s:State,comments:Feedback[],from:string,to:string):Digest {
+function makeDigest(s:State,comments:Feedback[],from:string,to:string,goalMap:GoalTargets=goals):Digest {
   const lines:Line[]=[],tests=(s.fullTests||[]).filter(t=>inRange(t.date,from,to)).sort((a,b)=>a.date.localeCompare(b.date));
   const inside=(d:string)=>inRange(d,from,to);
   const recent=comments.filter(c=>inside(toDate(c.createdAt))).sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
@@ -88,7 +90,7 @@ function makeDigest(s:State,comments:Feedback[],from:string,to:string):Digest {
   if(recallMiss)priorities.push("隔至少一个学习日再测试本期未命中的词。先回忆词形，再换一个工作场景独立造句。");
   if(priorities.length<2&&listenMiss)priorities.push("选择一段新录音，首听后分别记下说话人的决定和限制条件，再用原文定位漏听处。");
   if(priorities.length<2&&readMiss)priorities.push("给下一篇阅读的每个推断标记原句，单独核对样本范围与因果关系。");
-  if(priorities.length===0&&tests.length){const t=tests.find(t=>t.band!==undefined&&t.band<goals[t.skill]);if(t)priorities.push(`下一次用不同材料复测 ${t.skill}，沿用本次条件，检查得分差距是否复现。`);}
+  if(priorities.length===0&&tests.length){const t=tests.find(t=>t.band!==undefined&&t.band<goalMap[t.skill]);if(t)priorities.push(`下一次用不同材料复测 ${t.skill}，沿用本次条件，检查得分差距是否复现。`);}
   if(priorities.length===0)priorities.push("下一次独立完成一项完整限时测评，保存材料名、日期和结果，作为后续比较的起点。");
   return {from,to,lines:lines.sort((a,b)=>a.date.localeCompare(b.date)),tests,recall,applications,priorities,comments:recent};
 }
@@ -134,13 +136,13 @@ function TestForm({s,persist,pending,account}:{account:string;s:State;persist:Pr
       <button type="submit" className="primary" disabled={!okay||busy||pending}>{busy?"正在保存…":"保存本次测评"}</button><p role="status" className="muted">{info}</p>
     </form>{s.fullTests?.length?<details><summary>查看已有测评</summary>{[...s.fullTests].reverse().map(t=><div className="rp-test" key={t.id}><b>{t.skill} · 自报测评</b><p>{testDescription(t)}</p>{t.audio&&<audio controls preload="none" src={"/api/audio?id="+encodeURIComponent(t.audio)}/>}</div>)}</details>:null}</details>;
 }
-function DigestView({digest,showActions=true}:{digest:Digest;showActions?:boolean}) {
+function DigestView({digest,showActions=true,goalMap=goals}:{digest:Digest;showActions?:boolean;goalMap?:GoalTargets}) {
   const d=digest;
   return <div className="rp-digest">
     <div className="rp-grid">{skills.map(skill=>{
       const lines=d.lines.filter(x=>x.kind===skill),samples=d.tests.filter(t=>t.skill===skill),latest=samples[samples.length-1];
-      return <article key={skill}><div><span>{skill}</span><b>{goals[skill].toFixed(1)}</b></div>
-        <small>{latest?(latest.band===undefined?"已有整科原始分":latest.band>=goals[skill]?"单次自报达标":"最近自报低于目标"):"整科目标待评估"}</small>
+      return <article key={skill}><div><span>{skill}</span><b>{goalMap[skill].toFixed(1)}</b></div>
+        <small>{latest?(latest.band===undefined?"已有整科原始分":latest.band>=goalMap[skill]?"单次自报达标":"最近自报低于目标"):"整科目标待评估"}</small>
         <p>{latest?testDescription(latest):lines.length?lines.length+" 条专项证据 · 最近 "+lines[lines.length-1].text:"此窗口缺少带日期的作答样本。"}</p>
       </article>})}</div>
     <h3>词汇迁移</h3><p>可核对的间隔回忆 <b>{d.recall[0]} / {d.recall[1]}</b>。页面提交的原创用句 <b>{d.applications}</b> 条。新语境用词的准确性以具体评语为准。即时回忆未逐题拆分的历史总分，保留在下方原课记录中。</p>
@@ -152,20 +154,31 @@ function DigestView({digest,showActions=true}:{digest:Digest;showActions?:boolea
     {showActions&&<><h3>下次验证</h3><ol>{d.priorities.map(p=><li key={p}>{p}</li>)}</ol></>}
   </div>;
 }
-export default function Reports({s,persist,pending,feedback,account}:Props){
+export default function Reports({s,persist,pending,feedback,account,goals:propGoals,weeklyMinutes}:Props){
+  const goalMap:GoalTargets=propGoals??goals;
   const all=periods(),[id,setId]=useState(all[0]?.id||""),[message,setMessage]=useState("");
   const p=all.find(k=>k.id===id)??all[0], prior=p?s.reports?.[p.id] as Partial<Stored>|undefined:undefined;
-  const week=p?makeDigest(s,feedback,p.from,p.to):undefined,cycle=p?.cycleFrom?makeDigest(s,feedback,p.cycleFrom,p.to):undefined;
+  const week=p?makeDigest(s,feedback,p.from,p.to,goalMap):undefined,cycle=p?.cycleFrom?makeDigest(s,feedback,p.cycleFrom,p.to,goalMap):undefined;
   const fresh=Boolean(week&&prior?.week&&JSON.stringify([week,cycle])===JSON.stringify([prior.week,prior.cycle]));
   async function capture(){if(!p||!week||fresh)return;const at=new Date().toISOString();
     const ok=await persist(prev=>({...prev,reports:{...prev.reports,[p.id]:{created:prior?.created||at,updated:at,week,...(cycle?{cycle}:{})}}}));
     setMessage(ok?"回顾已保存。":"回顾未能保存，请重试。");}
-  return <div className="rp-wrap"><section className="card pad"><div className="eyebrow">Calendar review</div><h2>周评与四周评估</h2>
+  return <div className="rp-wrap">{weeklyMinutes&&<section className="card pad" aria-label="本周双轨学习时间统计">
+      <div className="eyebrow">Weekly study minutes · 过去 7 天</div>
+      <h2>双轨学习投入总览</h2>
+      <p className="muted">{weeklyMinutes.estimateBasis??"基于本周已提交练习估算（仅作节奏参考）。"}</p>
+      <div className="rp-target">
+        <span>IELTS 投入<b>{weeklyMinutes.ieltsMinutes} 分钟</b></span>
+        <span>职场英语投入<b>{weeklyMinutes.workplaceMinutes} 分钟</b></span>
+        <span>本周合计<b>{weeklyMinutes.totalMinutes} 分钟</b></span>
+        <span>提交次数<b>{weeklyMinutes.ieltsAttempts + weeklyMinutes.workplaceAttempts} 次</b></span>
+      </div>
+    </section>}<section className="card pad"><div className="eyebrow">Calendar review</div><h2>周评与四周评估</h2>
     {p?<><label>已结束的观察窗口<select value={p.id} onChange={e=>{setId(e.target.value);setMessage("");}}>{all.map(a=><option key={a.id} value={a.id}>{a.label} · {a.from} 至 {a.to}</option>)}</select></label>
       <p className="muted">{p.cycleFrom?`本次同时回顾 ${p.cycleFrom} 至 ${p.to} 的四周。周评与四周评估共用一个归档。`:"按北京时间划分自然周。生成后可查看该周的四科证据与下次验证重点。"}</p>
       <div className="actions"><button className={prior?.week?"secondary":"primary"} disabled={pending||fresh} onClick={()=>void capture()}>{!prior?.week?"生成本期回顾":fresh?"已包含最新证据":"用新证据更新本期回顾"}</button>{prior?.created&&<small>首次生成 {toDate(prior.created)} · 最近更新 {toDate(prior.updated||prior.created)}</small>}</div>
       <p className="muted" role="status">{message}</p>
-      {prior?.week?<><h3>{p.cycleFrom?"本周专项表现":"本周四科表现"}</h3><DigestView digest={prior.week} showActions={!p.cycleFrom}/>{prior.cycle&&<><h3>四周合评</h3><DigestView digest={prior.cycle}/></>}</>:<div className="rp-target">{skills.map(k=><span key={k}>{k}<b>{goals[k].toFixed(1)}</b></span>)}</div>}
+      {prior?.week?<><h3>{p.cycleFrom?"本周专项表现":"本周四科表现"}</h3><DigestView digest={prior.week} showActions={!p.cycleFrom} goalMap={goalMap}/>{prior.cycle&&<><h3>四周合评</h3><DigestView digest={prior.cycle} goalMap={goalMap}/></>}</>:<div className="rp-target">{skills.map(k=><span key={k}>{k}<b>{goalMap[k].toFixed(1)}</b></span>)}</div>}
     </>:<p>第一个观察窗口于 2026-11-04 结束，次日起可生成。</p>}</section><WorkplaceReportsSection workplace={s.workplace}/><TestForm account={account} s={s} persist={persist} pending={pending}/></div>;
 }
 

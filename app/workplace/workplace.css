@@ -257,4 +257,15 @@
 .wp .ctx-warn{font-size:12.5px;color:#b43a3a;background:#fbe9e7;border:1px solid #e6b4ae;border-radius:8px;padding:8px 11px;margin:0}
 .wp .ctx-ok{font-size:12px;color:var(--teal);background:var(--teal-soft);border:1px solid var(--teal-line);border-radius:8px;padding:7px 11px;margin:0}
 
+/* V3 F1 Routed IA, Starter Quiz & Today Home */
+.wp .wp-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.wp .wp-topbar .crumb{margin-bottom:0}
+.wp .wp-nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.wp .quiz-card{border-color:var(--teal-line);background:var(--card)}
+.wp .quiz-step{margin:12px 0}
+.wp .quiz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.wp .scard.selected-card{border-color:var(--teal);background:var(--teal-soft)}
+.wp .today-hero{border-color:var(--teal-line);background:linear-gradient(135deg,var(--card) 0%,var(--teal-soft) 100%)}
+.wp .lv-starter{background:var(--teal-soft);color:var(--teal);border:1px solid var(--teal-line)}
+
 

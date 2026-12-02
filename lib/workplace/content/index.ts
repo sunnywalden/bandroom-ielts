@@ -97,6 +97,15 @@ import { postmortemFrontend } from "./postmortem-frontend";
 import { postmortemQa } from "./postmortem-qa";
 import { postmortemProjectManager } from "./postmortem-project-manager";
 import { phaseCPacks } from "./phase-c-packs";
+import { starterPacks } from "./starter-packs";
+import { managerPacks } from "./manager-packs";
+import { jobSearchPacks } from "./job-search-packs";
+import { devopsAiPacks } from "./devops-ai-packs";
+import {
+  EDITORIAL_REVIEW_MANIFEST,
+  filterApprovedGatedScenarios,
+  isScenarioApprovedForCatalog,
+} from "./review-manifest";
 import { meetingScripts } from "./meetings";
 
 // Base packs as authored (base v1). The meeting layer (meetings.ts) owns EVERY
@@ -221,6 +230,16 @@ export const SURFACE_LEVEL: Record<Surface, Level> = {
   "stakeholder-pushback": "advanced",
   "release-gate": "advanced",
   interview: "advanced",
+  // V3 P1 surfaces (D2 manager, D3 job-search, E1 on-call handoff)
+  "one-on-one": "working",
+  "performance-conversation": "working",
+  "stakeholder-update": "working",
+  "self-intro": "foundation",
+  "interview-recruiter-screen": "foundation",
+  "interview-behavioral": "working",
+  "interview-technical-explain": "advanced",
+  "offer-negotiation": "working",
+  handoff: "working",
 };
 
 export const workplaceContent: ScenarioInput[] = basePacks.map(p => {
@@ -228,6 +247,25 @@ export const workplaceContent: ScenarioInput[] = basePacks.map(p => {
   const withLevel = { ...p, level: SURFACE_LEVEL[p.surface] };
   return m ? { ...withLevel, version: m.version, tasks: [...withLevel.tasks, m.task] } : withLevel;
 });
+
+/** V3 D2/D3/E1 editorial gate: only base 99 + D1 starter + reviewed packs enter the catalog. */
+export const gatedDraftPacks: ScenarioInput[] = [...managerPacks, ...jobSearchPacks, ...devopsAiPacks];
+export const authoredWorkplaceContent: ScenarioInput[] = [...workplaceContent, ...starterPacks, ...gatedDraftPacks];
+export const seedableWorkplaceContent: ScenarioInput[] = [
+  ...workplaceContent,
+  ...starterPacks,
+  ...filterApprovedGatedScenarios(gatedDraftPacks),
+];
+
+export {
+  starterPacks,
+  managerPacks,
+  jobSearchPacks,
+  devopsAiPacks,
+  EDITORIAL_REVIEW_MANIFEST,
+  filterApprovedGatedScenarios,
+  isScenarioApprovedForCatalog,
+};
 export {
   standupFullstack,
   triageQa,

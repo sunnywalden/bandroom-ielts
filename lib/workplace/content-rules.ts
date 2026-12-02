@@ -80,5 +80,20 @@ export function workplaceContentViolation(input: {
   return null;
 }
 
+/**
+ * Success criteria the feedback failed to address verbatim (mirrors
+ * runner/content_rules.py `workplace_criteria_gaps`). Normalises whitespace so
+ * line-wrapping a criterion label does not trigger a false gap.
+ */
+export function workplaceCriteriaGaps(feedback: string, criteria: readonly string[]): string[] {
+  const normalized = (feedback || "").replace(/\s+/g, "");
+  const gaps: string[] = [];
+  for (const criterion of criteria) {
+    const label = String(criterion ?? "").replace(/\s+/g, "");
+    if (label && !normalized.includes(label)) gaps.push(String(criterion));
+  }
+  return gaps;
+}
+
 // Re-export for callers that want the shared type.
 export type { ContentRuleViolation };

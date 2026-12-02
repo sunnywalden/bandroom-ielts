@@ -62,11 +62,22 @@ function ReferenceWordPlayer({ word }: { word: string }) {
   );
 }
 
+function readAnalysisTier(analysisJson?: string | null): string | null {
+  if (!analysisJson) return null;
+  try {
+    const parsed = JSON.parse(analysisJson) as { analysisTier?: unknown };
+    return typeof parsed?.analysisTier === 'string' ? parsed.analysisTier : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function WorkplaceFeedbackCard({
   feedbackText,
   evidence,
   successCriteria,
   recordingId,
+  analysisJson,
   heading,
   previousFeedbackText,
   previousQuote,
@@ -77,6 +88,7 @@ export default function WorkplaceFeedbackCard({
   evidence?: string;
   successCriteria: string[];
   recordingId?: string | null;
+  analysisJson?: string | null;
   heading?: string;
   previousFeedbackText?: string | null;
   previousQuote?: string | null;
@@ -84,6 +96,8 @@ export default function WorkplaceFeedbackCard({
   asrFlagSaved?: string;
 }) {
   const parsed = useMemo(() => parseWorkplaceFeedback(feedbackText, successCriteria), [feedbackText, successCriteria]);
+  const analysisTier = useMemo(() => readAnalysisTier(analysisJson), [analysisJson]);
+  const transcriptOnly = analysisTier === 'transcript-only';
   const prevParsed = useMemo(
     () => (previousFeedbackText ? parseWorkplaceFeedback(previousFeedbackText, successCriteria) : null),
     [previousFeedbackText, successCriteria],
@@ -129,6 +143,7 @@ export default function WorkplaceFeedbackCard({
     return (
       <div className="panel">
         {heading && <p className="label">{heading}</p>}
+        {transcriptOnly && <p className="mode-badge" role="note">基于转写文本，未做声学分析</p>}
         <div className="feedback">{feedbackText}</div>
         {evidence && <div className="evidence">引用证据：{evidence}</div>}
       </div>
@@ -138,6 +153,7 @@ export default function WorkplaceFeedbackCard({
   return (
     <div className="panel fb-card">
       {heading && <p className="label">{heading}</p>}
+      {transcriptOnly && <p className="mode-badge" role="note">基于转写文本，未做声学分析</p>}
 
       {parsed.criteria.length > 0 && (
         <div className="fb-section">

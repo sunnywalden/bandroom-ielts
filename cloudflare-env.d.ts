@@ -38,5 +38,16 @@ declare namespace Cloudflare {
     // One-time migration export endpoint gate (design D-11 branch B). Disabled
     // unless explicitly set to "1"; owner-scope only; removed after cutover.
     BANDROOM_MIGRATION_ENABLED?: string;
+    // V3 P0/P1 rollout flags and bindings.
+    BANDROOM_AUTH_REASON?: string;
+    BANDROOM_ALLOWLIST_PROVISION?: string;
+    BANDROOM_GLOBAL_CATALOG?: string;
+    BANDROOM_LOG_PEPPER?: string;
+    BANDROOM_EXECUTOR?: string;
+    BANDROOM_CLOUD_TEXT_MODEL?: string;
+    BANDROOM_WORKPLACE_IA?: string;
+    DASHSCOPE_API_KEY?: string;
+    AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
+    REVIEW_QUEUE?: { send(message: unknown, options?: { delaySeconds?: number }): Promise<void> };
   }
 }

@@ -7,7 +7,7 @@ import { getTenantDb } from "@/db";
 import { reviewTasks } from "@/db/schema";
 import { readServiceHeartbeat, reviewTaskDb } from "./review-tasks";
 
-export type ExecutorMode = "local" | "cloud" | "none";
+export type ExecutorMode = "local" | "cloud" | "hybrid" | "none";
 
 export type ServiceHeartbeat = {
   startedAt: number | null;
@@ -22,6 +22,7 @@ export const HEARTBEAT_GRACE_MS = 15 * 60_000;
 export function executorMode(): ExecutorMode {
   const value = (env as { BANDROOM_EXECUTOR?: string }).BANDROOM_EXECUTOR?.trim();
   if (value === "cloud") return "cloud";
+  if (value === "hybrid") return "hybrid";
   if (value === "none") return "none";
   return "local";
 }
@@ -74,7 +75,7 @@ export async function getReviewStatus(userId: string, now = Date.now()): Promise
   const queued = queuedText + queuedSpeaking;
   const running = Number(runningRows[0]?.count ?? 0);
   const executor = executorMode();
-  const online = executor === "cloud" ? true
+  const online = executor === "cloud" || executor === "hybrid" ? true
     : executor === "none" ? false
       : heartbeatOnline(await readServiceHeartbeat(reviewTaskDb()), now);
   return {

@@ -3,6 +3,8 @@ import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { runRetention } from "../lib/retention";
 import { aggregateTenantMetrics } from "@/lib/metrics";
+import { cloudExecutorMode, processWorkplaceQueueBatch, type QueueTaskMessage } from "../lib/executor/cloud-review";
+import { findDueWorkplaceTasks, type ReviewTaskDb } from "../lib/review-tasks";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
@@ -50,9 +52,25 @@ const worker = {
           console.error("metrics: scheduled aggregation failed", error);
         }),
       );
+      const execMode = cloudExecutorMode(env);
+      if (env.REVIEW_QUEUE && (execMode === "cloud" || execMode === "hybrid")) {
+        const queue = env.REVIEW_QUEUE;
+        const db = env.DB as unknown as ReviewTaskDb;
+        ctx.waitUntil(
+          findDueWorkplaceTasks(db, Date.now(), 25)
+            .then(due => Promise.all(due.map(t => queue.send({ taskId: t.id, userId: t.userId }))))
+            .catch(error => {
+              console.error("workplace queue sweep failed", error);
+            }),
+        );
+      }
     } else {
       console.error("metrics: DB binding unavailable; skipping aggregation");
     }
+  },
+
+  async queue(batch: MessageBatch<QueueTaskMessage>, env: Cloudflare.Env, _ctx: ExecutionContext) {
+    await processWorkplaceQueueBatch(batch, env);
   },
 };
 
