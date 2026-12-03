@@ -49,6 +49,7 @@ export type DsrExport = {
     speaking: DsrObject[];
     reviewCheckpoints: DsrObject[];
     workplace?: DsrObject[];
+    pronunciationDrills?: DsrObject[];
   };
   disclosures: string[];
 };
@@ -70,6 +71,9 @@ export type DsrDeleteManifest = {
   personal_calibration: number;
   calibration_candidates: number;
   calibration_events: number;
+  pronunciation_targets: number;
+  hvpt_attempts: number;
+  drill_assessments: number;
   automation_heartbeats: number;
   user_cost_ledger: number;
   consent_events: number;
@@ -77,7 +81,7 @@ export type DsrDeleteManifest = {
   user_tokens_revoked: number;
   tombstoned: boolean;
   pseudonymized: { analysis_events: number };
-  r2: { speaking: number; reviewCheckpoints: number; workplace: number };
+  r2: { speaking: number; reviewCheckpoints: number; workplace: number; pronunciationDrills: number };
   finishedAt: string;
   disclosure: string;
 };
@@ -92,6 +96,7 @@ const encodeUser = (userId: string) => encodeURIComponent(userId);
 const speakingPrefix = (userId: string) => `speaking/${encodeUser(userId)}/`;
 const checkpointPrefix = (userId: string) => `review-checkpoints/${encodeUser(userId)}/`;
 const workplacePrefix = (userId: string) => `workplace/${encodeUser(userId)}/`;
+const pronunciationDrillsPrefix = (userId: string) => `pronunciation-drills/${encodeUser(userId)}/`;
 
 async function rows(db: DsrDb, query: string, ...params: unknown[]): Promise<DsrRow[]> {
   const result = await db.$client.prepare(query).bind(...params).all();
@@ -138,6 +143,12 @@ export async function exportDsr(db: DsrDb, bucket: R2Bucket, userId: string): Pr
       "SELECT * FROM calibration_candidates WHERE user_id=? ORDER BY shown_at,candidate_id", userId),
     calibration_events: await rows(db,
       "SELECT * FROM calibration_events WHERE user_id=? ORDER BY created_at,candidate_id", userId),
+    pronunciation_targets: await rows(db,
+      "SELECT * FROM pronunciation_targets WHERE user_id=? ORDER BY priority_score DESC,expected,actual", userId),
+    hvpt_attempts: await rows(db,
+      "SELECT * FROM hvpt_attempts WHERE user_id=? ORDER BY created_at,id", userId),
+    drill_assessments: await rows(db,
+      "SELECT * FROM drill_assessments WHERE user_id=? ORDER BY created_at,id", userId),
     automation_heartbeats: await rows(db,
       "SELECT * FROM automation_heartbeats WHERE user_id=? ORDER BY automation_id", userId),
     user_cost_ledger: await rows(db, "SELECT * FROM user_cost_ledger WHERE user_id=? ORDER BY utc_day", userId),
@@ -160,10 +171,11 @@ export async function exportDsr(db: DsrDb, bucket: R2Bucket, userId: string): Pr
       "consent_version,consent_at,revoked_at,created_at,updated_at FROM users WHERE user_id=?", userId),
   };
 
-  const [speaking, reviewCheckpoints, workplace] = await Promise.all([
+  const [speaking, reviewCheckpoints, workplace, pronunciationDrills] = await Promise.all([
     listObjects(bucket, speakingPrefix(userId)),
     listObjects(bucket, checkpointPrefix(userId)),
     listObjects(bucket, workplacePrefix(userId)),
+    listObjects(bucket, pronunciationDrillsPrefix(userId)),
   ]);
 
   return {
@@ -172,10 +184,11 @@ export async function exportDsr(db: DsrDb, bucket: R2Bucket, userId: string): Pr
     userId,
     tables,
     r2: {
-      prefixes: [speakingPrefix(userId), checkpointPrefix(userId), workplacePrefix(userId)],
+      prefixes: [speakingPrefix(userId), checkpointPrefix(userId), workplacePrefix(userId), pronunciationDrillsPrefix(userId)],
       speaking,
       reviewCheckpoints,
       workplace,
+      pronunciationDrills,
     },
     disclosures: [
       "Audio is represented by an object manifest (key, size, etag); recording bytes are not embedded.",
@@ -191,7 +204,7 @@ type DeleteCursor = {
   startedAt: number;
   steps: Record<string, boolean>;
   counts: Record<string, number>;
-  r2: { speaking: PrefixCursor; reviewCheckpoints: PrefixCursor; workplace: PrefixCursor };
+  r2: { speaking: PrefixCursor; reviewCheckpoints: PrefixCursor; workplace: PrefixCursor; pronunciationDrills: PrefixCursor };
 };
 
 function initialCursor(): DeleteCursor {
@@ -204,6 +217,7 @@ function initialCursor(): DeleteCursor {
       speaking: { done: false, count: 0 },
       reviewCheckpoints: { done: false, count: 0 },
       workplace: { done: false, count: 0 },
+      pronunciationDrills: { done: false, count: 0 },
     },
   };
 }
@@ -222,6 +236,7 @@ function normalizeCursor(raw: unknown): DeleteCursor {
       speaking: { ...base.r2.speaking, ...(value.r2?.speaking ?? {}) },
       reviewCheckpoints: { ...base.r2.reviewCheckpoints, ...(value.r2?.reviewCheckpoints ?? {}) },
       workplace: { ...base.r2.workplace, ...(value.r2?.workplace ?? {}) },
+      pronunciationDrills: { ...base.r2.pronunciationDrills, ...(value.r2?.pronunciationDrills ?? {}) },
     },
   };
 }
@@ -245,6 +260,9 @@ function buildManifest(cursor: DeleteCursor, finishedAt: number): DsrDeleteManif
     personal_calibration: count("personalCalibration"),
     calibration_candidates: count("calibrationCandidates"),
     calibration_events: count("calibrationEvents"),
+    pronunciation_targets: count("pronunciationTargets"),
+    hvpt_attempts: count("hvptAttempts"),
+    drill_assessments: count("drillAssessments"),
     automation_heartbeats: count("automationHeartbeats"),
     user_cost_ledger: count("userCostLedger"),
     consent_events: count("consentEvents"),
@@ -256,6 +274,7 @@ function buildManifest(cursor: DeleteCursor, finishedAt: number): DsrDeleteManif
       speaking: Number(cursor.r2.speaking.count ?? 0),
       reviewCheckpoints: Number(cursor.r2.reviewCheckpoints.count ?? 0),
       workplace: Number(cursor.r2.workplace.count ?? 0),
+      pronunciationDrills: Number(cursor.r2.pronunciationDrills.count ?? 0),
     },
     finishedAt: new Date(finishedAt).toISOString(),
     disclosure: DELETION_DISCLOSURE,
@@ -384,6 +403,9 @@ export async function runDsrDelete(
     await step("personalCalibration", "DELETE FROM personal_calibration WHERE user_id=?", userId);
     await step("calibrationCandidates", "DELETE FROM calibration_candidates WHERE user_id=?", userId);
     await step("calibrationEvents", "DELETE FROM calibration_events WHERE user_id=?", userId);
+    await step("pronunciationTargets", "DELETE FROM pronunciation_targets WHERE user_id=?", userId);
+    await step("hvptAttempts", "DELETE FROM hvpt_attempts WHERE user_id=?", userId);
+    await step("drillAssessments", "DELETE FROM drill_assessments WHERE user_id=?", userId);
     await step("automationHeartbeats", "DELETE FROM automation_heartbeats WHERE user_id=?", userId);
     await step("userCostLedger", "DELETE FROM user_cost_ledger WHERE user_id=?", userId);
 
@@ -396,11 +418,12 @@ export async function runDsrDelete(
     await step("consentEvents", "DELETE FROM consent_events WHERE user_id=?", userId);
     await step("schedulerHeartbeats", "DELETE FROM scheduler_heartbeats WHERE owner_user_id=?", userId);
 
-    // 17. Tenant R2 prefixes only. analysis/<version>/ is GLOBAL shared model
-    //     data and must never be touched by a tenant deletion.
+    // 17. Tenant R2 prefixes only. analysis/<version>/ and pronunciation-assets/
+    //     are GLOBAL shared data and must never be touched by a tenant deletion.
     await deletePrefix(bucket, speakingPrefix(userId), cursor.r2.speaking, save);
     await deletePrefix(bucket, checkpointPrefix(userId), cursor.r2.reviewCheckpoints, save);
     await deletePrefix(bucket, workplacePrefix(userId), cursor.r2.workplace, save);
+    await deletePrefix(bucket, pronunciationDrillsPrefix(userId), cursor.r2.pronunciationDrills, save);
 
     // 18. Revoke bearer credentials. UPDATE (not delete) keeps the audit-able
     //     row while making every token unusable.

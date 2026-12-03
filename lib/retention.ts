@@ -143,8 +143,12 @@ async function purgePrefix(
     });
     for (const object of page.objects) {
       // Defence in depth: never act outside the requested prefix, and never
-      // on the global shared analysis data even if a mock returns it.
-      if (!object.key.startsWith(prefix) || object.key.startsWith("analysis/")) continue;
+      // on global shared data (analysis/ or pronunciation-assets/) even if a mock returns it.
+      if (
+        !object.key.startsWith(prefix) ||
+        object.key.startsWith("analysis/") ||
+        object.key.startsWith("pronunciation-assets/")
+      ) continue;
       const uploaded = uploadedAt(object);
       if (Number.isFinite(uploaded) && uploaded < cutoff) expired.push(object.key);
     }

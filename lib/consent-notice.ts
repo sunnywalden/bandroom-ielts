@@ -25,3 +25,24 @@ export const CONSENT_DISCLOSURE_V2 = {
   learnerRights:
     "你随时可以在「偏好设置 -> 隐私与数据管理」撤回语音授权（撤回后待处理语音任务将中止）、一键导出个人数据档案（JSON），或永久删除全部个人数据与录音。",
 } as const;
+
+// Phase 2 incremental purpose-scoped consent for synchronous Azure short-audio
+// pronunciation drills. Deliberately separated from global `voice-processing-v2`
+// so existing IELTS/Workplace learners are never locked out.
+export const DRILL_AZURE_CONSENT_PURPOSE = "pronunciation-drill-azure";
+export const DRILL_AZURE_CONSENT_VERSION = "drill-azure-v1";
+
+export const DRILL_AZURE_CONSENT_DISCLOSURE = {
+  purpose: DRILL_AZURE_CONSENT_PURPOSE,
+  version: DRILL_AZURE_CONSENT_VERSION,
+  title: "同步发音评测（Azure AI Speech）增量授权说明",
+  locale: "en-US",
+  subprocessor: {
+    name: "Microsoft Azure AI Speech（Pronunciation Assessment REST API）",
+    purpose: "对 ≤15 秒的美式英语短句跟读进行实时音素、音节与韵律评测（不用于第三方模型训练）",
+  },
+  storagePolicy:
+    "默认零落盘：跟读短音频经 Worker 内存实时转发评测后立即丢弃，不在云端保存原始音频；仅保存结构化音素/韵律结果至你的个人学习记录。",
+  honestyDisclosure:
+    "评测结果标注为 engine_calibrated，仅代表本次 en-US 短句跟读表现，不代表官方雅思口语总分。",
+} as const;

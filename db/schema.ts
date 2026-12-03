@@ -363,6 +363,8 @@ export const userUsageDaily = sqliteTable("user_usage_daily", {
   submissions: integer("submissions").notNull().default(0),
   audioBytes: integer("audio_bytes").notNull().default(0),
   modelCalls: integer("model_calls").notNull().default(0),
+  drillCalls: integer("drill_calls").notNull().default(0),
+  drillAudioMs: integer("drill_audio_ms").notNull().default(0),
   updatedAt: integer("updated_at").notNull(),
 }, table => [
   primaryKey({ columns: [table.userId, table.utcDay] }),
@@ -525,3 +527,51 @@ export const executorCircuitState = sqliteTable("executor_circuit_state", {
   lastError: text("last_error"),
   updatedAt: integer("updated_at").notNull(),
 });
+
+// Pronunciation Correction Phase 1 (multi-tenant): per-user target queue,
+// HVPT ear-training attempts, and drill assessment logs.
+export const pronunciationTargets = sqliteTable("pronunciation_targets", {
+  userId: text("user_id").notNull(),
+  expected: text("expected").notNull(),
+  actual: text("actual").notNull(),
+  priorityScore: real("priority_score").notNull().default(1.0),
+  stage: text("stage").notNull().default("ear_training"),
+  earAccuracy: real("ear_accuracy"),
+  drillPassCount: integer("drill_pass_count").notNull().default(0),
+  source: text("source").notNull().default("hvpt_baseline"),
+  updatedAt: integer("updated_at").notNull(),
+}, table => [
+  primaryKey({ columns: [table.userId, table.expected, table.actual] }),
+  index("pronunciation_targets_user_stage").on(table.userId, table.stage, table.priorityScore),
+]);
+
+export const hvptAttempts = sqliteTable("hvpt_attempts", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  pairKey: text("pair_key").notNull(),
+  stimulusId: text("stimulus_id").notNull(),
+  chosen: text("chosen").notNull(),
+  correct: integer("correct", { mode: "boolean" }).notNull(),
+  latencyMs: integer("latency_ms"),
+  createdAt: integer("created_at").notNull(),
+}, table => [
+  index("hvpt_attempts_user_pair").on(table.userId, table.pairKey, table.createdAt),
+]);
+
+export const drillAssessments = sqliteTable("drill_assessments", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  targetKey: text("target_key").notNull(),
+  sourceKind: text("source_kind").notNull(),
+  itemId: text("item_id").notNull(),
+  engine: text("engine").notNull().default("self_listen_only"),
+  locale: text("locale").notNull().default("en-US"),
+  accuracyScore: real("accuracy_score"),
+  prosodyScore: real("prosody_score"),
+  phonemesJson: text("phonemes_json", { mode: "json" }).$type<Record<string, unknown>>(),
+  audioMs: integer("audio_ms").notNull().default(0),
+  costMicroCny: integer("cost_micro_cny").notNull().default(0),
+  createdAt: integer("created_at").notNull(),
+}, table => [
+  index("drill_assessments_user_target").on(table.userId, table.targetKey, table.createdAt),
+]);

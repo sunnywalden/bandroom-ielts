@@ -18,7 +18,7 @@ import type * as schema from "@/db/schema";
 
 export type EntitlementDb = DrizzleD1Database<typeof schema>;
 
-export const FEATURES = ["detector_self_listen", "contrast_tts", "workplace"] as const;
+export const FEATURES = ["detector_self_listen", "contrast_tts", "workplace", "pronunciation_drill_api"] as const;
 export type Feature = typeof FEATURES[number];
 
 export function isFeature(value: string): value is Feature {

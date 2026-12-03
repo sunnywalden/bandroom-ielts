@@ -4,7 +4,14 @@
 import { requireUserScope } from "@/lib/route-guard";
 import { getTenantDb } from "@/db";
 import {
-  consentStatus, recordConsent, withdrawConsent, requiredConsentVersion, CONSENT_PURPOSE,
+  consentStatus,
+  recordConsent,
+  recordPurposeConsent,
+  withdrawConsent,
+  requiredConsentVersion,
+  CONSENT_PURPOSE,
+  DRILL_AZURE_CONSENT_PURPOSE,
+  DRILL_AZURE_CONSENT_VERSION,
 } from "@/lib/consent";
 import { crossOrigin, json, limitedBody } from "../shared";
 
@@ -32,11 +39,20 @@ export async function POST(request: Request) {
     const result = await withdrawConsent(getTenantDb(auth.user.userId), auth.user.userId);
     return json(result);
   }
-  // Grant: the client must affirm the CURRENT required version (no stale consent).
+  const purpose = payload.purpose?.trim() || CONSENT_PURPOSE;
   const version = payload.version?.trim();
+  if (purpose === DRILL_AZURE_CONSENT_PURPOSE) {
+    if (version !== DRILL_AZURE_CONSENT_VERSION) {
+      return json({ error: "consent_version_mismatch", required: DRILL_AZURE_CONSENT_VERSION }, 422);
+    }
+    const result = await recordPurposeConsent(getTenantDb(auth.user.userId), auth.user.userId, purpose, version);
+    if (!result.recorded) return json({ error: "tenant_not_active" }, 403);
+    return json(result);
+  }
+  // Grant: the client must affirm the CURRENT required version (no stale consent).
   if (version !== requiredConsentVersion() && version !== "voice-processing-v2")
     return json({ error: "consent_version_mismatch", required: requiredConsentVersion() }, 422);
-  const result = await recordConsent(getTenantDb(auth.user.userId), auth.user.userId, version, payload.purpose?.trim() || CONSENT_PURPOSE);
+  const result = await recordConsent(getTenantDb(auth.user.userId), auth.user.userId, version, purpose);
   if (!result.recorded) return json({ error: "tenant_not_active" }, 403);
   return json(result);
 }

@@ -32,6 +32,8 @@ export const DEFAULT_QUOTAS = {
   submissionsPerDay: 40,
   audioBytesPerDay: 300 * 1024 * 1024, // 300 MiB
   modelCallsPerDay: 120,
+  drillCallsPerDay: 30,
+  drillAudioMsPerDay: 300_000, // 300 seconds
   queueDepth: 20,
   concurrentRunning: 2,
 };
@@ -76,6 +78,41 @@ export async function recordModelCall(db: D1, userId: string, now = Date.now()):
   const day = utcDay(now);
   const value = await incrementUnderCap(db, userId, day, "model_calls", 1, DEFAULT_QUOTAS.modelCallsPerDay, now);
   if (value === null) throw new QuotaError("今日模型调用次数已达上限。", secondsToNextUtcDay(now));
+}
+
+/**
+ * Drill-specific daily quota (calls + audio duration). Deliberately isolated
+ * from user_cost_ledger.paused so exhausting drill quota degrades drills to
+ * local F0/self-listen without pausing async IELTS/Workplace speaking reviews.
+ */
+export async function checkDrillQuota(
+  db: D1,
+  userId: string,
+  audioMs: number,
+  now = Date.now(),
+): Promise<void> {
+  const clampedMs = Math.max(0, Math.round(audioMs));
+  const day = utcDay(now);
+  await ensureRow(db, userId, day, now);
+  const row = await db.prepare(
+    "UPDATE user_usage_daily SET drill_calls=drill_calls+1, drill_audio_ms=drill_audio_ms+?, updated_at=? " +
+    "WHERE user_id=? AND utc_day=? AND drill_calls+1<=? AND drill_audio_ms+?<=? " +
+    "RETURNING drill_calls AS calls, drill_audio_ms AS audioMs",
+  ).bind(
+    clampedMs,
+    now,
+    userId,
+    day,
+    DEFAULT_QUOTAS.drillCallsPerDay,
+    clampedMs,
+    DEFAULT_QUOTAS.drillAudioMsPerDay,
+  ).first<{ calls: number; audioMs: number }>();
+  if (!row) {
+    throw new QuotaError(
+      "今日精准纠音配额已用完，已切换为本地回听与语调曲线对比模式。",
+      secondsToNextUtcDay(now),
+    );
+  }
 }
 
 /** Queue-depth guard: refuse new submissions when too many tasks are pending. */

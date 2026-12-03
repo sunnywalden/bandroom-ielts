@@ -55,11 +55,22 @@ export function buildCloudWorkplaceMessages(input: {
   transcriptText?: string;
   isSpeaking: boolean;
   startLevel?: string | null;
+  /** Phase 3: plain English target words from active pronunciation_targets (no IPA). */
+  targetPracticeWords?: string[];
 }): { system: string; user: string } {
   const ctx = (input.snapshot.context ?? {}) as Record<string, unknown>;
   const attempt = (input.snapshot.attempt ?? {}) as Record<string, unknown>;
   const level = (ctx.level as string | undefined) ?? input.startLevel ?? undefined;
   const isStarter = level === "starter";
+
+  const safeWords = (input.targetPracticeWords ?? [])
+    .map(w => w.trim().toLowerCase())
+    .filter(w => /^[a-z]+(?:-[a-z]+)?$/.test(w))
+    .slice(0, 6);
+  const transferHint =
+    input.isSpeaking && safeWords.length > 0
+      ? `Optional phrasing preference (plain English words ONLY — NEVER mention pronunciation, phonemes, or IPA): when writing natural rewrites in section 三 or the single micro-practice in section 五, you may naturally include 1-2 of these plain English words if they fit the workplace context: ${safeWords.join(", ")}.`
+      : "";
 
   const baseSystem = input.isSpeaking
     ? WORKPLACE_TRANSCRIPT_SPOKEN_RUBRIC
@@ -67,6 +78,7 @@ export function buildCloudWorkplaceMessages(input: {
   const system = [
     baseSystem,
     isStarter ? STARTER_GRAMMAR_RULE : "",
+    transferHint,
     `Prompt version: ${WORKPLACE_PROMPT_VERSION}`,
   ].filter(Boolean).join("\n\n");
 

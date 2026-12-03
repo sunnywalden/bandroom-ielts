@@ -34,6 +34,7 @@ import {
 } from "@/lib/review-tasks";
 import { heartbeatOnline } from "@/lib/review-status";
 import { workplaceContentViolation, workplaceCriteriaGaps } from "@/lib/workplace/content-rules";
+import { getHvptGroup } from "@/lib/phoneme-inventory";
 import { buildCloudWorkplaceMessages } from "./prompts";
 
 export const CLOUD_EXECUTOR_ID = "cloud-executor";
@@ -498,12 +499,38 @@ export async function processWorkplaceQueueMessage(
 
     // Step 3: Build prompts & invoke DashScope Qwen text model.
     const startLevel = await readTenantProfileStartLevel(db, claimed.userId);
+    let targetPracticeWords: string[] = [];
+    if (isSpeaking) {
+      try {
+        const rows = await db
+          .prepare(
+            "SELECT expected, actual FROM pronunciation_targets " +
+              "WHERE user_id=? AND stage IN ('drilling','transfer') " +
+              "ORDER BY priority_score DESC LIMIT 2",
+          )
+          .bind(claimed.userId)
+          .all<{ expected: string; actual: string }>();
+        const words = new Set<string>();
+        for (const r of rows.results ?? []) {
+          const grp = getHvptGroup(`${r.expected}:${r.actual}`);
+          for (const item of grp?.items.slice(0, 3) ?? []) {
+            words.add(item.target.word.toLowerCase());
+            if (words.size >= 6) break;
+          }
+        }
+        targetPracticeWords = [...words];
+      } catch {
+        // Pre-0021 fixtures may omit pronunciation_targets; fail open to empty.
+        targetPracticeWords = [];
+      }
+    }
     const messages = buildCloudWorkplaceMessages({
       attemptId: claimed.attemptId,
       snapshot,
       transcriptText,
       isSpeaking,
       startLevel,
+      targetPracticeWords,
     });
     const completeLlm = deps.completeLlm ?? defaultCompleteLlm;
     let out: CloudLlmOutput;

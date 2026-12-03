@@ -403,6 +403,7 @@ def build_scorecard_prompt(
     calibrated: Mapping[str, Any],
     *,
     learner_draft: str = "",
+    target_practice_words: Sequence[str] = (),
 ) -> tuple[str, str]:
     text = transcript_text(words)
     ratio = calibrated.get("speech_ratio")
@@ -413,4 +414,14 @@ def build_scorecard_prompt(
     )
     if learner_draft.strip():
         user += f"\n【学习者提交的文字草稿（仅供对照，引文必须来自转写）】\n{learner_draft.strip()[:2000]}\n"
+    safe_words = [
+        str(w).strip().lower()
+        for w in (target_practice_words or ())
+        if re.fullmatch(r"[a-z]+(?:-[a-z]+)?", str(w).strip().lower())
+    ][:6]
+    if safe_words:
+        user += (
+            "\n【可选改写偏好（仅限自然融入英文单词，绝不评发音或提音素）】\n"
+            f"在生成 drills 的 improved 改写句时，若贴合原意，可优先自然融入 1-2 个下列常用英文词：{', '.join(safe_words)}。\n"
+        )
     return SCORECARD_SYSTEM_PROMPT, user

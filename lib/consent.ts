@@ -24,13 +24,23 @@ import {
   CONSENT_DISCLOSURE_V2,
   CONSENT_VERSION_V1,
   CONSENT_VERSION_V2,
+  DRILL_AZURE_CONSENT_DISCLOSURE,
+  DRILL_AZURE_CONSENT_PURPOSE,
+  DRILL_AZURE_CONSENT_VERSION,
 } from "./consent-notice";
 
 export type ConsentDb = DrizzleD1Database<typeof schema>;
 
 export const DEFAULT_CONSENT_VERSION = CONSENT_VERSION_V1;
 export const CONSENT_PURPOSE = "voice-processing";
-export { CONSENT_DISCLOSURE_V2, CONSENT_VERSION_V1, CONSENT_VERSION_V2 };
+export {
+  CONSENT_DISCLOSURE_V2,
+  CONSENT_VERSION_V1,
+  CONSENT_VERSION_V2,
+  DRILL_AZURE_CONSENT_DISCLOSURE,
+  DRILL_AZURE_CONSENT_PURPOSE,
+  DRILL_AZURE_CONSENT_VERSION,
+};
 
 export class ConsentError extends Error {
   status = 403;
@@ -144,10 +154,96 @@ export async function withdrawConsent(db: ConsentDb, userId: string): Promise<{ 
   return { withdrawn: true };
 }
 
+/**
+ * Purpose-scoped incremental consent check (e.g. `pronunciation-drill-azure`).
+ * Checks `consent_events` without altering the global `users.consent_version`
+ * gate, so existing IELTS/Workplace tracks stay unaffected.
+ */
+export async function hasPurposeConsent(
+  db: ConsentDb,
+  userId: string,
+  purpose: string,
+  version: string,
+): Promise<boolean> {
+  if (!consentGateEnabled()) return true;
+  if (!userId) return false;
+  const owner = ownerUserId();
+  if (owner && userId === owner) return true;
+  const user = await db.select({ status: users.status }).from(users)
+    .where(eq(users.userId, userId)).get();
+  if (!user || user.status !== "active") return false;
+  const grant = await db.select({ id: consentEvents.id }).from(consentEvents)
+    .where(and(
+      eq(consentEvents.userId, userId),
+      eq(consentEvents.purpose, purpose),
+      eq(consentEvents.version, version),
+      isNull(consentEvents.withdrawnAt),
+    ))
+    .get();
+  return Boolean(grant);
+}
+
+export async function assertPurposeConsent(
+  db: ConsentDb,
+  userId: string,
+  purpose: string,
+  version: string,
+): Promise<void> {
+  if (!(await hasPurposeConsent(db, userId, purpose, version))) {
+    throw new ConsentError("请先同意同步发音评测（Azure AI Speech）增量授权条款。");
+  }
+}
+
+/**
+ * Record an incremental purpose-scoped consent grant without modifying
+ * `users.consent_version` (global voice-processing snapshot stays intact).
+ */
+export async function recordPurposeConsent(
+  db: ConsentDb,
+  userId: string,
+  purpose: string,
+  version: string,
+  ipHash?: string,
+): Promise<{ recorded: boolean; purpose: string; version: string }> {
+  const now = Date.now();
+  const user = await db.select({ status: users.status }).from(users)
+    .where(eq(users.userId, userId)).get();
+  if (!user || user.status !== "active") return { recorded: false, purpose, version };
+  await db.insert(consentEvents).values({
+    userId, version, purpose, at: now, withdrawnAt: null, ipHash: ipHash ?? null,
+  }).run();
+  return { recorded: true, purpose, version };
+}
+
+export async function purposeConsentStatus(
+  db: ConsentDb,
+  userId: string,
+  purpose: string = DRILL_AZURE_CONSENT_PURPOSE,
+  version: string = DRILL_AZURE_CONSENT_VERSION,
+): Promise<{
+  purpose: string;
+  version: string;
+  valid: boolean;
+  disclosure: typeof DRILL_AZURE_CONSENT_DISCLOSURE;
+}> {
+  return {
+    purpose,
+    version,
+    valid: await hasPurposeConsent(db, userId, purpose, version),
+    disclosure: DRILL_AZURE_CONSENT_DISCLOSURE,
+  };
+}
+
 /** Current consent status for display (version, at, whether valid). */
 export async function consentStatus(db: ConsentDb, userId: string): Promise<{
   version: string | null; at: number | null; required: string; valid: boolean;
   disclosure: typeof CONSENT_DISCLOSURE_V2;
+  drillAzure: {
+    purpose: string;
+    version: string;
+    valid: boolean;
+    disclosure: typeof DRILL_AZURE_CONSENT_DISCLOSURE;
+  };
 }> {
   const row = await db.select({ version: users.consentVersion, at: users.consentAt })
     .from(users).where(eq(users.userId, userId)).get();
@@ -157,5 +253,6 @@ export async function consentStatus(db: ConsentDb, userId: string): Promise<{
     required: requiredConsentVersion(),
     valid: await hasValidConsent(db, userId),
     disclosure: CONSENT_DISCLOSURE_V2,
+    drillAzure: await purposeConsentStatus(db, userId),
   };
 }
