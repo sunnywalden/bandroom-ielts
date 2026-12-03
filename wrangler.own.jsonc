@@ -33,6 +33,12 @@
   "observability": {
     "enabled": true
   },
+  // Run the Worker near Azure Speech (westus2) to cut the pronunciation
+  // drill round trip. Set on bandroom and bandroom-qa on 2026-12-03; keep it
+  // here so a redeploy from main does not drop it.
+  "placement": {
+    "region": "azure:westus2"
+  },
   // MT-3 retention sweep: daily at 03:00 UTC. The scheduled handler
   // (worker/index.ts) seeds retention_policy, purges expired speaking/ and
   // review-checkpoints/ R2 objects, and anonymizes old analysis_events.
