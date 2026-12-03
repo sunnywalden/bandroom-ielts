@@ -94,4 +94,5 @@
   - 本机 runner 的可重试失败（含 `ipa_notation_outside_tier_section`）经 MCP `fail_review_task` 立即入队；云端以 fence+1 越过 runner 的 5 分钟 backoff 接管（`claimRunnerFailure`）。
   - `getReviewStatus` 把 `retry_wait` 的实际 backoff 计入 ETA，并在状态行显示「含 N 项重试等待」，不再给出 2 分钟而实际停 5 分钟。
   - `runner/prompts/workplace_grounded_audio.txt` 与云端提示词显式禁止输出 IPA 符号，消除该重试类失败。
-- **验证**：`npm run test:workplace` 27/27；`cloud-executor` + `review-status` 15/15（新增 runner 失败接管、backoff 重投、ETA backoff 用例）；`review-tools` 177 checks 通过；`tsc --noEmit` 仅剩 4 个既有跨文件类型提示；`npm run build` 成功；Worker 部署版本 `a6e7e4e0-2d88-41f2-9739-a414c180467b`（cron `* * * * *` + `0 3 * * *` 已确认）。
+- **验证**：`npm run test:workplace` 27/27；`npm run test:review` 全链通过；`cloud-executor` + `review-status` 新增 runner 失败接管、backoff 重投、ETA backoff、provider arrears 用例；`review-tools` 177 checks 通过；`pytest runner/tests -q` 420 passed；`tsc --noEmit` 仅剩 4 个既有跨文件类型提示；`npm run build` 成功；Worker 部署版本 `64f77d62-7a00-41c6-986e-6d501acfb8a8`（cron `* * * * *` + `0 3 * * *` 已确认）。
+- **阻塞项（需 owner 操作）**：线上诊断发现 DashScope 账户返回 `HTTP 400 {"type":"Arrearage","code":"Arrearage"}`（账户欠费/余额不足）。本机 runner 与云端执行器都已 fail-closed 并标记 `model_provider_arrears`；界面显示「评审模型额度不足，录音已保留；充值后重新提交即可」。充值前无法完成新的模型评审，代码侧不能绕过。
