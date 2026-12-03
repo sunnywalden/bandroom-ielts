@@ -130,7 +130,7 @@ test("stageStatusLabel returns human-readable Chinese status across stages", () 
   assert.ok(stageStatusLabel("running", "acoustic", "speaking").includes("分析声学与节奏"));
   assert.ok(stageStatusLabel("running", "explain", "text").includes("对照任务标准"));
   assert.ok(stageStatusLabel("done").includes("已完成"));
-  assert.ok(stageStatusLabel("blocked", null, "speaking", "model_provider_arrears").includes("额度不足"));
+  assert.ok(stageStatusLabel("blocked", null, "speaking", "model_provider_arrears").includes("账户欠费"));
   assert.ok(stageStatusLabel("blocked", null, "speaking", "model_auth_failed").includes("凭证"));
   assert.ok(stageStatusLabel("blocked", null, "speaking", "invalid_audio_format").includes("重新录制"));
 });
