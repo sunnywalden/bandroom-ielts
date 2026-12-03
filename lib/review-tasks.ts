@@ -66,6 +66,8 @@ export type ReviewTask = {
   notificationEpoch: number;
   retryEpoch: number;
   claimedClientRunId: string | null;
+  /** Identity recorded by the claim (runner id or cloud-executor). */
+  claimedBy?: string | null;
   leaseUntil: number | null;
   nextAt: number;
   analysisVersion: string | null;
@@ -106,7 +108,7 @@ const taskColumns = `id, review_job_id AS reviewJobId, user_id AS userId, kind, 
   day, attempt_revision AS attemptRevision, recording_id AS recordingId, stage, state, fence, attempts,
   claim_kind AS claimKind, manual_grant_sha256 AS manualGrantSha256,
   notification_epoch AS notificationEpoch, retry_epoch AS retryEpoch,
-  claimed_client_run_id AS claimedClientRunId,
+  claimed_client_run_id AS claimedClientRunId, claimed_by AS claimedBy,
   lease_until AS leaseUntil, next_at AS nextAt, analysis_version AS analysisVersion,
   checkpoint_sha256 AS checkpointSha256, coverage, last_error AS lastError, receipt_id AS receiptId,
   created_at AS createdAt, updated_at AS updatedAt`;
@@ -255,22 +257,27 @@ export async function claimTaskById(db: D1Like, options: {
   now?: number;
   clientRunId?: string;
   contextKind?: string;
+  /** V3 latency: the local runner already tried this task and failed. The
+   * cloud executor may take over immediately instead of waiting out the
+   * runner's backoff (the lease is dead; fence+1 still prevents double work). */
+  claimRunnerFailure?: boolean;
 }): Promise<ReviewTask | null> {
   const now = options.now ?? Date.now();
   const clientRunId = options.clientRunId ?? "cloud-executor";
   const contextKind = options.contextKind ?? "workplace";
+  const runnerFailure = options.claimRunnerFailure ? 1 : 0;
   await markExhaustedGlobal(db, now);
   const row = await db.prepare(`UPDATE review_tasks
     SET state='running', fence=fence+1, attempts=attempts+1, lease_until=?, updated_at=?,
         claimed_by=?, claim_kind='auto', manual_grant_sha256=NULL, claimed_client_run_id=?
     WHERE id=? AND context_kind=?
-      AND ((state IN ('queued','retry_wait') AND next_at<=?)
+      AND ((state IN ('queued','retry_wait') AND (next_at<=? OR (?=1 AND attempts>=1 AND last_error IS NOT NULL AND COALESCE(claimed_by, claimed_client_run_id) <> 'cloud-executor')))
         OR (state='running' AND lease_until<=?))
       AND attempts < ? AND created_at > ?
     RETURNING ${taskColumns}`)
     .bind(
       now + LEASE_MS, now, clientRunId, clientRunId,
-      options.taskId, contextKind, now, now, MAX_ATTEMPTS, now - MAX_AGE_MS,
+      options.taskId, contextKind, now, runnerFailure, now, MAX_ATTEMPTS, now - MAX_AGE_MS,
     )
     .first<Record<string, unknown>>();
   return toTask(row);

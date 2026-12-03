@@ -33,39 +33,49 @@ const worker = {
   // MT-3 daily retention sweep (wrangler.own.jsonc `triggers.crons`). The
   // scheduled context has no request scope, so use the env bindings directly
   // instead of the request-scoped `getDb()`.
-  scheduled(_controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
-    if (!env.DB || !env.BUCKET) {
-      console.error("retention: DB or BUCKET binding unavailable; skipping purge");
-    } else {
-      ctx.waitUntil(
-        runRetention(env.DB, env.BUCKET, Date.now()).catch(error => {
-          console.error("retention: scheduled purge failed", error);
-        }),
-      );
+  scheduled(controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
+    // The daily cron owns retention/metrics. The minute sweep below is the
+    // safety net for review retries: any task that a queue delivery skipped
+    // (runner backoff, lease expiry, circuit open, DLQ) is re-enqueued within
+    // a minute instead of waiting for the next day's 03:00 run.
+    const daily = controller.cron === "0 3 * * *";
+    if (daily) {
+      if (!env.DB || !env.BUCKET) {
+        console.error("retention: DB or BUCKET binding unavailable; skipping purge");
+      } else {
+        ctx.waitUntil(
+          runRetention(env.DB, env.BUCKET, Date.now()).catch(error => {
+            console.error("retention: scheduled purge failed", error);
+          }),
+        );
+      }
+
+      // MT-4: per-tenant metrics aggregation runs alongside retention. It only
+      // needs D1, so it still runs when the R2 binding is absent.
+      if (env.DB) {
+        ctx.waitUntil(
+          aggregateTenantMetrics(env.DB, Date.now()).catch(error => {
+            console.error("metrics: scheduled aggregation failed", error);
+          }),
+        );
+      } else {
+        console.error("metrics: DB binding unavailable; skipping aggregation");
+      }
     }
 
-    // MT-4: per-tenant metrics aggregation runs alongside retention. It only
-    // needs D1, so it still runs when the R2 binding is absent.
     if (env.DB) {
-      ctx.waitUntil(
-        aggregateTenantMetrics(env.DB, Date.now()).catch(error => {
-          console.error("metrics: scheduled aggregation failed", error);
-        }),
-      );
       const execMode = cloudExecutorMode(env);
       if (env.REVIEW_QUEUE && (execMode === "cloud" || execMode === "hybrid")) {
         const queue = env.REVIEW_QUEUE;
         const db = env.DB as unknown as ReviewTaskDb;
         ctx.waitUntil(
-          findDueWorkplaceTasks(db, Date.now(), 25)
+          findDueWorkplaceTasks(db, Date.now(), 50)
             .then(due => Promise.all(due.map(t => queue.send({ taskId: t.id, userId: t.userId }))))
             .catch(error => {
               console.error("workplace queue sweep failed", error);
             }),
         );
       }
-    } else {
-      console.error("metrics: DB binding unavailable; skipping aggregation");
     }
   },
 

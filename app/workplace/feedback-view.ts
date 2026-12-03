@@ -65,11 +65,16 @@ const STAGE_ZH: Record<string, string> = {
 };
 
 /** Learner-facing progress label for workplace review task states and stages. */
-export function stageStatusLabel(state: string, stage?: string | null, kind?: string | null): string {
+export function stageStatusLabel(state: string, stage?: string | null, kind?: string | null, error?: string | null): string {
   if (state === 'done' || state === 'completed') return '评审已完成';
   if (state === 'needs_attention' || state === 'failed') return '本回合评审未能自动完成，可重新提交';
   if (state === 'retry_wait') return '后台暂时繁忙，将自动重试，请稍候';
-  if (state === 'blocked') return '评审已暂停（请检查分析授权设置）';
+  if (state === 'blocked') {
+    if (error === 'model_provider_arrears') return '评审模型额度不足，录音已保留；充值后重新提交即可';
+    if (error === 'model_auth_failed' || error === 'missing_api_key') return '评审服务凭证不可用，录音已保留；请联系管理员';
+    if (error === 'invalid_audio_format' || error === 'recording_not_found' || error === 'recording_missing') return '录音无法读取，请重新录制后提交';
+    return '本次评审已暂停，录音已保留；可重新提交';
+  }
   if (state === 'running') {
     const step = stage ? STAGE_ZH[stage] : undefined;
     if (step) return `教练分析中：${step}…`;

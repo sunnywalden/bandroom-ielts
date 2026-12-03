@@ -282,3 +282,45 @@ def test_auth_failure_does_not_retry_or_trip_the_breaker():
     assert caught.value.retryable is False
     assert transport.calls == 1 and sleeps == []
     assert adapter.circuit_breaker.is_open is False
+
+
+def test_arrears_400_is_non_retryable_provider_state():
+    """DashScope returns HTTP 400 + code Arrearage when the account is overdue.
+
+    This must not look like a transient failure: retrying burns claim attempts
+    and the learner sees a false "后台暂时繁忙"。"""
+    body = json.dumps(
+        {
+            "error": {
+                "message": "Access denied, please make sure your account is in good standing.",
+                "type": "Arrearage",
+                "code": "Arrearage",
+            }
+        }
+    ).encode()
+
+    def transport(url, headers, payload, timeout):
+        return 400, {"content-type": "application/json"}, body
+
+    adapter = QwenAdapter("sk-test", transport=transport)
+    with pytest.raises(ModelError) as caught:
+        adapter.complete_grounded("sys", "user")
+    assert caught.value.code == "model_provider_arrears"
+    assert caught.value.retryable is False
+    assert "Arrearage" in str(caught.value)
+
+
+def test_generic_400_keeps_provider_code_for_diagnostics():
+    body = json.dumps(
+        {"error": {"message": "bad parameter", "code": "InvalidParameter"}}
+    ).encode()
+
+    def transport(url, headers, payload, timeout):
+        return 400, {"content-type": "application/json"}, body
+
+    adapter = QwenAdapter("sk-test", transport=transport)
+    with pytest.raises(ModelError) as caught:
+        adapter.complete_grounded("sys", "user")
+    assert caught.value.code == "model_request_rejected"
+    assert "InvalidParameter" in str(caught.value)
+    assert "bad parameter" in str(caught.value)

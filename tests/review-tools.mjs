@@ -59,16 +59,16 @@ let checks=0;
 function eq(actual,expected,label){assert.deepEqual(actual,expected,label);checks++}
 function text(result){return JSON.parse(result.content[0].text)}
 function reset(){sql.exec('DELETE FROM analysis_artifacts; DELETE FROM review_tasks; DELETE FROM review_jobs; DELETE FROM review_receipts; DELETE FROM teacher_feedback; DELETE FROM analysis_events; DELETE FROM scheduler_heartbeats; DELETE FROM automation_heartbeats; DELETE FROM learner_states;')}
-function insertJob({taskId=randomUUID(),kind='text',recordingId=null,recording,analysisVersion=null,stage='write',field='writeOriginal',response='Fixture answer',context={prompt:'Fixture prompt'},sourceId='v1:fixture'}={}){
+function insertJob({taskId=randomUUID(),kind='text',contextKind='ielts',recordingId=null,recording,analysisVersion=null,stage='write',field='writeOriginal',response='Fixture answer',context={prompt:'Fixture prompt'},sourceId='v1:fixture'}={}){
   const jobId='v2:'+randomUUID();
   const snapshot={sourceId,attempt:{id:jobId,day:12,field,index:0,stage,title:'Fixture',kind:'subjective',response,conditions:'',evidence:''},context};
   if(recording) snapshot.recording=recording;
   sql.prepare('INSERT INTO review_jobs(id,user_id,day,submission_key,request_hash,revision,snapshot,created_at) VALUES (?,?,?,?,?,?,?,?)')
     .run(jobId,owner,12,randomUUID(),'a'.repeat(64),22,JSON.stringify(snapshot),new Date().toISOString());
   const created=Date.now();
-  sql.prepare(`INSERT INTO review_tasks(id,review_job_id,user_id,kind,attempt_id,day,attempt_revision,recording_id,analysis_version,stage,state,fence,attempts,next_at,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,'read_input','queued',0,0,?,?,?)`)
-    .run(taskId,jobId,owner,kind,jobId,12,22,recordingId,analysisVersion,created,created,created);
+  sql.prepare(`INSERT INTO review_tasks(id,review_job_id,user_id,kind,context_kind,attempt_id,day,attempt_revision,recording_id,analysis_version,stage,state,fence,attempts,next_at,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,'read_input','queued',0,0,?,?,?)`)
+    .run(taskId,jobId,owner,kind,contextKind,jobId,12,22,recordingId,analysisVersion,created,created,created);
   return {taskId,jobId,snapshot};
 }
 
@@ -486,6 +486,25 @@ eq((await callReviewTool(owner,'report_scheduler_heartbeat',{
 eq(sql.prepare('SELECT user_id FROM automation_heartbeats WHERE automation_id=?').get('Automation_fixture').user_id,owner,'heartbeat is owner scoped');
 eq((await callReviewTool(owner,'read_review_receipt',{taskId:retryJob.taskId})).content[0].text,'null','no receipt for retry');
 eq((await callReviewTool(owner,'unknown_tool',{})).isError,true,'unknown tool');
+
+// V3 latency: a retryable workplace failure notifies the cloud fallback hook
+reset();
+const fallbackJob=insertJob({contextKind:'workplace'});
+await callReviewTool(owner,'claim_review_tasks',{limit:1,clientRunId:'run-runner'});
+let handedOff=null;
+const fallbackFailed=text(await callReviewTool(owner,'fail_review_task',{
+  taskId:fallbackJob.taskId,fence:1,code:'runner_error',retryable:true,
+},{onRetryableWorkplaceFailure:async task=>{handedOff=task;}}));
+eq([fallbackFailed.state,fallbackFailed.contextKind],['retry_wait','workplace'],'workplace retry persisted');
+eq(handedOff?.id,fallbackJob.taskId,'cloud queue hook receives the failed task');
+eq(handedOff?.userId,owner,'hook carries the task tenant, not client input');
+const ieltsJob=insertJob();
+await callReviewTool(owner,'claim_review_tasks',{limit:1,clientRunId:'run-runner-ielts'});
+handedOff=null;
+await callReviewTool(owner,'fail_review_task',{
+  taskId:ieltsJob.taskId,fence:1,code:'runner_error',retryable:true,
+},{onRetryableWorkplaceFailure:async task=>{handedOff=task;}});
+eq(handedOff,null,'IELTS tasks stay on the local runner');
 
 // manual takeover route revokes an automatic claim before copying a request
 reset();

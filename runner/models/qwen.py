@@ -44,6 +44,24 @@ ModelTransport = Callable[
 ]
 
 
+def _provider_error(body: bytes) -> tuple[str, str]:
+    """Extract (code, message) from a provider error body, bounded and sanitised.
+
+    Provider error bodies describe the request/account, never the credential or
+    the learner's content, so a short excerpt is safe for logs and task state.
+    """
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return "", ""
+    if not isinstance(payload, dict):
+        return "", ""
+    error = payload.get("error") if isinstance(payload.get("error"), dict) else payload
+    code = str(error.get("code") or "") if isinstance(error, dict) else ""
+    message = str(error.get("message") or "") if isinstance(error, dict) else ""
+    return code[:80], " ".join(message.split())[:200]
+
+
 class CircuitBreaker:
     """Consecutive-provider-failure breaker with a cooldown window.
 
@@ -260,9 +278,20 @@ class QwenAdapter:
             raise ModelError("model_auth_failed", "model provider rejected the API key", retryable=False)
         if status >= 400:
             # 429/5xx were retried (and raised) by _transport_with_retry.
+            # Surface the provider's code/message so arrears is distinguishable
+            # from a malformed request; never include any credential.
+            provider_code, provider_detail = _provider_error(response_body)
+            if provider_code == "Arrearage" or "overdue payment" in provider_detail.lower():
+                raise ModelError(
+                    "model_provider_arrears",
+                    "model provider account requires payment (Arrearage)",
+                    retryable=False,
+                )
             raise ModelError(
                 "model_request_rejected",
-                f"model provider rejected the request (HTTP {status})",
+                f"model provider rejected the request (HTTP {status}"
+                f"{f', {provider_code}' if provider_code else ''}"
+                f"{f': {provider_detail}' if provider_detail else ''})",
                 retryable=False,
             )
         try:

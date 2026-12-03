@@ -64,6 +64,11 @@ test("heartbeatOnline: fresh nextExpectedAt is online; stale/stopped is offline"
 test("estimateEtaSeconds: no countdown when offline", () => {
   assert.equal(estimateEtaSeconds({ queuedText: 2, queuedSpeaking: 1, running: 0, online: false }), null);
   assert.equal(estimateEtaSeconds({ queuedText: 2, queuedSpeaking: 1, running: 0, online: true }), 165);
+  assert.equal(
+    estimateEtaSeconds({ queuedText: 0, queuedSpeaking: 1, running: 0, online: true, retryDelaySeconds: 300 }),
+    375,
+    "a backoff is part of the honest wait",
+  );
 });
 
 test("getReviewStatus counts the caller's queue and reports offline without ETA", async () => {
@@ -77,8 +82,18 @@ test("getReviewStatus counts the caller's queue and reports offline without ETA"
   assert.equal(offline.executor, "local");
   assert.equal(offline.online, false);
   assert.equal(offline.queued, 2);
+  assert.equal(offline.retrying, 1);
   assert.equal(offline.running, 1);
   assert.equal(offline.etaSeconds, null);
+});
+
+test("getReviewStatus adds the real retry backoff to the ETA", async () => {
+  sql.prepare("UPDATE review_tasks SET next_at=? WHERE id='t2'").run(NOW + 200_000);
+  globalThis.__reviewEnv = { BANDROOM_EXECUTOR: "cloud" };
+  const status = await getReviewStatus("u-a", NOW);
+  assert.equal(status.retrying, 1);
+  assert.equal(status.etaSeconds, 45 + 75 + 30 + 200, "queued text + speaking + running + backoff");
+  sql.prepare("UPDATE review_tasks SET next_at=? WHERE id='t2'").run(NOW);
 });
 
 test("getReviewStatus is online with a fresh heartbeat and cloud mode is always online", async () => {
@@ -101,4 +116,20 @@ test("getReviewStatus is online with a fresh heartbeat and cloud mode is always 
   const none = await getReviewStatus("u-a", NOW);
   assert.equal(none.executor, "none");
   assert.equal(none.online, false);
+});
+
+test("provider arrears is surfaced while the executor heartbeat is still fresh", async () => {
+  sql.prepare(`INSERT INTO executor_circuit_state (name, consecutive_failures, open_until, last_error, updated_at)
+    VALUES ('dashscope', 0, NULL, 'model_provider_arrears', ?)
+    ON CONFLICT(name) DO UPDATE SET last_error='model_provider_arrears', updated_at=excluded.updated_at`).run(NOW);
+  globalThis.__reviewEnv = { BANDROOM_EXECUTOR: "hybrid" };
+  const status = await getReviewStatus("u-a", NOW);
+  assert.equal(status.online, true);
+  assert.equal(status.providerArrears, true);
+
+  sql.prepare("UPDATE executor_circuit_state SET updated_at=? WHERE name='dashscope'").run(NOW - 11 * 60_000);
+  const stale = await getReviewStatus("u-a", NOW);
+  assert.equal(stale.providerArrears, false, "old arrears flags age out");
+
+  sql.prepare("UPDATE executor_circuit_state SET last_error=NULL WHERE name='dashscope'").run();
 });

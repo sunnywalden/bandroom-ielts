@@ -108,6 +108,10 @@ function seedTask({
   createdAt = NOW - 5_000,
   attempts = 0,
   state = "queued",
+  nextAt = null,
+  lastError = null,
+  claimedBy = null,
+  leaseUntil = null,
 } = {}) {
   const jobId = "v2:" + randomUUID();
   const snapshot = {
@@ -134,9 +138,13 @@ function seedTask({
   sql.prepare("INSERT INTO review_jobs (id, user_id, day, submission_key, request_hash, revision, snapshot, created_at) VALUES (?,?,?,?,?,?,?,?)")
     .run(jobId, userId, 0, randomUUID(), "a".repeat(64), 1, JSON.stringify(snapshot), new Date(createdAt).toISOString());
   sql.prepare(`INSERT INTO review_tasks
-    (id, review_job_id, user_id, kind, context_kind, attempt_id, day, attempt_revision, recording_id, stage, state, fence, attempts, next_at, created_at, updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,'read_input',?,0,?,?,?,?)`)
-    .run(taskId, jobId, userId, kind, contextKind, jobId, 0, 1, recordingId, state, attempts, createdAt, createdAt, createdAt);
+    (id, review_job_id, user_id, kind, context_kind, attempt_id, day, attempt_revision, recording_id, stage, state, fence, attempts, next_at, last_error, claimed_by, claimed_client_run_id, lease_until, created_at, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,'read_input',?,0,?,?,?,?,?,?,?,?)`)
+    .run(
+      taskId, jobId, userId, kind, contextKind, jobId, 0, 1, recordingId,
+      state, attempts, nextAt ?? createdAt, lastError, claimedBy,
+      claimedBy, leaseUntil, createdAt, createdAt,
+    );
   return { taskId, jobId, userId };
 }
 
@@ -244,7 +252,7 @@ test("permanent audio decode/format failure moves task straight to blocked witho
   assert.equal(taskRow.last_error, "invalid_audio_format");
 });
 
-test("hybrid mode defers fresh speaking task (< 45s) when local heartbeat is fresh, then claims after 45s", async () => {
+test("hybrid mode defers fresh speaking task (< 15s) when local heartbeat is fresh, then claims after 15s", async () => {
   reset();
   const recId = "rec-hybrid";
   const { taskId, jobId } = seedTask({ userId: "u1", kind: "speaking", recordingId: recId, createdAt: NOW - 10_000 });
@@ -265,11 +273,11 @@ test("hybrid mode defers fresh speaking task (< 45s) when local heartbeat is fre
     { DB: d1, BUCKET: bucket, BANDROOM_EXECUTOR: "hybrid" },
     { now: () => NOW },
   );
-  assert.deepEqual(retries, [{ delaySeconds: 45 }]);
+  assert.deepEqual(retries, [{ delaySeconds: 15 }]);
   assert.equal(acks.length, 0);
 
-  // 50s later (> 45s): cloud picks it up even with heartbeat still online.
-  const later = NOW + 46_000;
+  // 20s later (> 15s): cloud picks it up even with heartbeat still online.
+  const later = NOW + 20_000;
   const resLater = await processWorkplaceQueueMessage(
     { DB: d1, BUCKET: bucket, BANDROOM_EXECUTOR: "hybrid" },
     { taskId, userId: "u1" },
@@ -284,6 +292,76 @@ test("hybrid mode defers fresh speaking task (< 45s) when local heartbeat is fre
     },
   );
   assert.equal(resLater.outcome, "completed");
+});
+
+test("a local-runner failure is handed to the cloud immediately despite the runner backoff", async () => {
+  reset();
+  const recId = "rec-runner-fallback";
+  const { taskId, jobId } = seedTask({
+    userId: "user-a",
+    kind: "speaking",
+    recordingId: recId,
+    state: "retry_wait",
+    attempts: 1,
+    lastError: "ipa_notation_outside_tier_section",
+    claimedBy: "runner",
+    nextAt: NOW + 300_000,
+    createdAt: NOW - 60_000,
+  });
+  const bucket = makeBucket({
+    ["workplace/user-a/" + recId]: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81]),
+  });
+  const res = await processWorkplaceQueueMessage(
+    { DB: d1, BUCKET: bucket, BANDROOM_EXECUTOR: "hybrid" },
+    { taskId, userId: "user-a" },
+    {
+      now: () => NOW,
+      transcribe: async () => ({ text: "I pushed the payment retry patch and will monitor staging before 4 PM SGT." }),
+      completeLlm: async () => ({
+        attempt: jobId,
+        evidence: `"I pushed the payment retry patch" (${recId})`,
+        feedback: "（一）评估\n- 给出当前进展或具体结果：观察到 — pushed\n- 说明下一步动作与时间点：观察到 — before 4 PM SGT",
+      }),
+    },
+  );
+  assert.equal(res.outcome, "completed", JSON.stringify(res));
+  const row = sql.prepare("SELECT state, claimed_by, attempts FROM review_tasks WHERE id=?").get(taskId);
+  assert.equal(row.state, "completed");
+  assert.equal(row.claimed_by, "cloud-executor");
+  assert.equal(row.attempts, 2, "the takeover is a new fence/attempt");
+});
+
+test("queue deliveries in a backoff or live lease are re-delivered at the due time, not dropped", async () => {
+  reset();
+  const queued = seedTask({
+    userId: "user-a", state: "retry_wait", attempts: 1,
+    lastError: "model_unavailable", claimedBy: "cloud-executor",
+    nextAt: NOW + 120_000,
+  });
+  const retries = [];
+  await processWorkplaceQueueBatch(
+    { messages: [{ body: { taskId: queued.taskId, userId: "user-a" }, retry: opts => retries.push(opts), ack: () => {} }] },
+    { DB: d1, BANDROOM_EXECUTOR: "cloud" },
+    { now: () => NOW },
+  );
+  assert.deepEqual(retries, [{ delaySeconds: 121 }]);
+  const untouched = sql.prepare("SELECT state, attempts FROM review_tasks WHERE id=?").get(queued.taskId);
+  assert.equal(untouched.state, "retry_wait");
+  assert.equal(untouched.attempts, 1);
+
+  reset();
+  const leased = seedTask({
+    userId: "user-a", state: "running", attempts: 1,
+    claimedBy: "runner", leaseUntil: NOW + 90_000, nextAt: NOW - 10_000,
+  });
+  const leasedRetries = [];
+  await processWorkplaceQueueBatch(
+    { messages: [{ body: { taskId: leased.taskId, userId: "user-a" }, retry: opts => leasedRetries.push(opts), ack: () => {} }] },
+    { DB: d1, BANDROOM_EXECUTOR: "cloud" },
+    { now: () => NOW },
+  );
+  assert.deepEqual(leasedRetries, [{ delaySeconds: 91 }]);
+  assert.equal(sql.prepare("SELECT state FROM review_tasks WHERE id=?").get(leased.taskId).state, "running");
 });
 
 test("circuit breaker opens after 5 consecutive failures and resets after 60s; ¥20 daily cap enforces stop", async () => {
