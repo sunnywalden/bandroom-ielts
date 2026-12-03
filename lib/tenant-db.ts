@@ -57,8 +57,8 @@ export const TENANT_TABLES = new Set([
   "workplace_scenarios", "workplace_assignments",
   // V3 P1 per-user tables.
   "workplace_profile", "learner_goals",
-  // Pronunciation Correction Phase 1 per-user tables.
-  "pronunciation_targets", "hvpt_attempts", "drill_assessments",
+  // Pronunciation Correction Phase 1 + Phase C per-user tables.
+  "pronunciation_targets", "hvpt_attempts", "drill_assessments", "drill_sessions",
 ]);
 // Indirectly isolated: protected by joining review_tasks on user_id.
 const INDIRECT_TABLES = new Set(["analysis_artifacts"]);

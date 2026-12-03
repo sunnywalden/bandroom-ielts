@@ -1010,3 +1010,314 @@ test("24. Plan D: Placement probe enforces auth, sends zero secrets, and reports
   assert.equal(typeof body.azureRttMs, "number");
   assert.equal(typeof body.d1PingMs, "number");
 });
+
+// ---- Phase C0 + C1 (Direct Azure Speech SDK, R1-R7 closures) ----
+const stsMod = await import("../lib/azure-sts.ts");
+const directMod = await import("../lib/pronunciation-direct.ts");
+const sdkClientMod = await import("../app/pronunciation-sdk-client.ts");
+const tenantDbMod = await import("../lib/tenant-db.ts");
+const dsrMod = await import("../lib/dsr.ts");
+
+test("25. Phase C0 (R4): drill-token caches STS token for 7 min and uses isolated 20/min rate limit", async () => {
+  stsMod.clearStsTokenCache();
+  const { sql, db } = makeEnv();
+  const userId = "learner-sts";
+  await setupStreamUser(sql, db, userId);
+  const now = Date.UTC(2026, 11, 3, 15, 0, 0);
+  let issueCalls = 0;
+  const mockFetch = async () => {
+    issueCalls += 1;
+    return new Response(`sts-token-${issueCalls}`, { status: 200 });
+  };
+
+  const t1 = await directMod.issueDrillToken(db, {
+    userId, env: VALID_AZURE_ENV, sourceKind: "diagnostic", itemId: "diag-1", now, fetchImpl: mockFetch,
+  });
+  assert.equal(t1.ok, true);
+  assert.equal(t1.cached, false);
+  assert.equal(t1.token, "sts-token-1");
+  assert.ok(t1.referenceText);
+  assert.equal(issueCalls, 1);
+
+  // Within 7 min -> served from isolate cache, zero Azure issueToken call.
+  const t2 = await directMod.issueDrillToken(db, {
+    userId, env: VALID_AZURE_ENV, now: now + 6 * 60_000, fetchImpl: mockFetch,
+  });
+  assert.equal(t2.ok, true);
+  assert.equal(t2.cached, true);
+  assert.equal(t2.token, "sts-token-1");
+  assert.equal(issueCalls, 1);
+
+  // After 7 min -> refreshes proactively so browser always gets >= 3 min validity.
+  const t3 = await directMod.issueDrillToken(db, {
+    userId, env: VALID_AZURE_ENV, now: now + 7 * 60_000 + 1000, fetchImpl: mockFetch,
+  });
+  assert.equal(t3.ok, true);
+  assert.equal(t3.cached, false);
+  assert.equal(t3.token, "sts-token-2");
+  assert.equal(issueCalls, 2);
+
+  // Token rate limit is isolated from drill:${userId}.
+  const drillBucket = sql.prepare("SELECT hits FROM rate_limit_buckets WHERE bucket_key=?").get(`drill:${userId}`);
+  assert.equal(drillBucket, undefined);
+});
+
+test("26. Phase C1 (R1/R4): direct reserve -> settle floors audioMs via Azure Duration and is idempotent", async () => {
+  const { sql, d1, db } = makeEnv();
+  const userId = "learner-direct-settle";
+  await setupStreamUser(sql, db, userId);
+  const now = Date.UTC(2026, 11, 3, 15, 10, 0);
+  const day = costLedger.utcDay(now);
+
+  const resv = await directMod.reserveDirectDrillSession(db, {
+    userId, sourceKind: "diagnostic", itemId: "diag-1", env: VALID_AZURE_ENV, now,
+  });
+  assert.equal(resv.ok, true);
+  assert.equal(resv.reservedMs, 15000);
+  assert.equal(sql.prepare("SELECT status FROM drill_sessions WHERE id=? AND user_id=?").get(resv.sessionId, userId).status, "reserved");
+  assert.equal(sql.prepare("SELECT drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, day).drill_audio_ms, 15000);
+
+  // Malicious client tries to forge audioMs=1 while Azure Duration is 84_000_000 ticks (8400ms).
+  const settle1 = await directMod.settleDirectDrillSession(db, {
+    userId,
+    sessionId: resv.sessionId,
+    audioMs: 1,
+    rawAzureResult: { ...REST_FLAT_PAYLOAD, Duration: 84_000_000 },
+    azureRequestId: "az-req-123",
+    now: now + 9000,
+  });
+  assert.equal(settle1.ok, true);
+  assert.equal(settle1.alreadySettled, false);
+  assert.equal(settle1.audioMs, 8400);
+  assert.equal(settle1.costMicroCny, 9 * 2600);
+
+  const sessRow = sql.prepare("SELECT status, azure_request_id FROM drill_sessions WHERE id=? AND user_id=?").get(resv.sessionId, userId);
+  assert.equal(sessRow.status, "settled");
+  assert.equal(sessRow.azure_request_id, "az-req-123");
+  assert.equal(sql.prepare("SELECT drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, day).drill_audio_ms, 8400);
+  assert.equal((await costLedger.getLedger(d1, userId, day)).spentMicroCny, 9 * 2600);
+
+  // Duplicate settle is strictly idempotent.
+  const settle2 = await directMod.settleDirectDrillSession(db, {
+    userId,
+    sessionId: resv.sessionId,
+    audioMs: 8400,
+    rawAzureResult: { ...REST_FLAT_PAYLOAD, Duration: 84_000_000 },
+    now: now + 10000,
+  });
+  assert.equal(settle2.ok, true);
+  assert.equal(settle2.alreadySettled, true);
+  assert.equal(sql.prepare("SELECT drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, day).drill_audio_ms, 8400);
+});
+
+test("27. Phase C1 (R3/R6): abort refunds once + trips circuit on Azure error; >120s session lazy-expires", async () => {
+  const { sql, d1, db } = makeEnv();
+  const userId = "learner-direct-abort";
+  await setupStreamUser(sql, db, userId);
+  const now = Date.UTC(2026, 11, 3, 15, 20, 0);
+  const day = costLedger.utcDay(now);
+
+  const resv1 = await directMod.reserveDirectDrillSession(db, {
+    userId, sourceKind: "diagnostic", itemId: "diag-1", env: VALID_AZURE_ENV, now,
+  });
+  assert.equal(resv1.ok, true);
+
+  const a1 = await directMod.abortDirectDrillSession(db, {
+    userId, sessionId: resv1.sessionId, reason: "azure_timeout", now: now + 2000,
+  });
+  assert.equal(a1.ok, true);
+  assert.equal(a1.refunded, true);
+  assert.equal(sql.prepare("SELECT drill_calls, drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, day).drill_calls, 0);
+  assert.equal((await costLedger.getLedger(d1, userId, day)).spentMicroCny, 0);
+  const circuit = sql.prepare("SELECT consecutive_failures, last_error FROM executor_circuit_state WHERE name=?").get(azure.AZURE_CIRCUIT_NAME);
+  assert.equal(circuit.consecutive_failures, 1);
+  assert.equal(circuit.last_error, "azure_timeout");
+
+  // Second abort replay is a strict no-op.
+  const a2 = await directMod.abortDirectDrillSession(db, {
+    userId, sessionId: resv1.sessionId, reason: "azure_timeout", now: now + 3000,
+  });
+  assert.equal(a2.ok, true);
+  assert.equal(a2.refunded, false);
+
+  // Lazy expiry (>120s): retains 15s reservation and refuses refund/settle.
+  const resv2 = await directMod.reserveDirectDrillSession(db, {
+    userId, sourceKind: "diagnostic", itemId: "diag-1", env: VALID_AZURE_ENV, now: now + 5000,
+  });
+  assert.equal(resv2.ok, true);
+  const expired = await directMod.abortDirectDrillSession(db, {
+    userId, sessionId: resv2.sessionId, reason: "user_cancelled", now: now + 5000 + directMod.DIRECT_SESSION_TTL_MS + 1000,
+  });
+  assert.equal(expired.ok, false);
+  assert.equal(expired.status, 410);
+  assert.equal(expired.error, "session_expired");
+  assert.equal(sql.prepare("SELECT status FROM drill_sessions WHERE id=? AND user_id=?").get(resv2.sessionId, userId).status, "expired");
+});
+
+test("28. Phase C1 (R3): drill_sessions is registered in TENANT_TABLES and covered by DSR export/delete", async () => {
+  assert.equal(tenantDbMod.TENANT_TABLES.has("drill_sessions"), true);
+  const { sql, db } = makeEnv();
+  const userId = "learner-direct-dsr";
+  await setupStreamUser(sql, db, userId);
+  const now = Date.UTC(2026, 11, 3, 15, 30, 0);
+  const resv = await directMod.reserveDirectDrillSession(db, {
+    userId, sourceKind: "diagnostic", itemId: "diag-1", env: VALID_AZURE_ENV, now,
+  });
+  assert.equal(resv.ok, true);
+
+  const fakeBucket = { async list() { return { objects: [], truncated: false }; }, async delete() {} };
+  const exported = await dsrMod.exportDsr(db, fakeBucket, userId);
+  assert.equal(exported.tables.drill_sessions.length, 1);
+
+  const deleted = await dsrMod.runDsrDelete(db, fakeBucket, userId, "dsr-direct-1", "admin-1");
+  assert.equal(deleted.manifest.drill_sessions, 1);
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM drill_sessions WHERE user_id=?").get(userId).n, 0);
+});
+
+test("29. Phase C1 client (R1/R5/R7): local VAD blocks silence at 0ms; reserve precedes Azure push; 0ms UI render + async settle", async () => {
+  sdkClientMod.clearBrowserStsTokenCache();
+  const makeMockSdk = (events, writtenRef) => ({
+    SpeechConfig: { fromAuthorizationToken: () => ({ speechRecognitionLanguage: "", setProperty() {} }) },
+    AudioStreamFormat: { getWaveFormatPCM: () => ({}) },
+    AudioInputStream: {
+      createPushStream: () => ({
+        write(buf) { events.push("azure.write"); writtenRef.bytes += buf.byteLength; },
+        close() { events.push("azure.close"); },
+      }),
+    },
+    AudioConfig: { fromStreamInput: () => ({}) },
+    PronunciationAssessmentConfig: class { enableProsodyAssessment() {} applyTo() {} },
+    PronunciationAssessmentGradingSystem: { HundredMark: 1 },
+    PronunciationAssessmentGranularity: { Phoneme: 1 },
+    SpeechRecognizer: class {
+      recognizeOnceAsync(cb) {
+        events.push("azure.recognizeStart");
+        setTimeout(() => cb({
+          reason: 1,
+          properties: {
+            getProperty: id => {
+              if (id === "json") return JSON.stringify(MOCK_AZURE_OK_PAYLOAD);
+              if (id === "lat") return "640";
+              if (id === "req") return "req-sdk-1";
+              return "";
+            },
+          },
+        }), 10);
+      }
+      close() {}
+    },
+    PropertyId: {
+      SpeechServiceResponse_JsonResult: "json",
+      SpeechServiceResponse_RecognitionLatencyMs: "lat",
+      SpeechServiceResponse_RequestId: "req",
+      SpeechServiceConnection_EndSilenceTimeoutMs: "endSil",
+      Speech_SegmentationSilenceTimeoutMs: "segSil",
+    },
+    ResultReason: { RecognizedSpeech: 1, NoMatch: 2, Canceled: 3 },
+  });
+
+  // Case A: pure silence -> 0 reserve calls, 0 Azure writes.
+  let silenceReserveCalls = 0;
+  const silentWritten = { bytes: 0 };
+  const silentSock = sdkClientMod.openDirectSdkDrill({
+    account: "u-client",
+    sourceKind: "diagnostic",
+    itemId: "diag-1",
+    loadSdk: async () => makeMockSdk([], silentWritten),
+    fetchImpl: async url => {
+      if (String(url).includes("drill-token")) return Response.json({ token: "tok", region: "westus2", expiresAt: Date.now() + 600_000 });
+      if (String(url).includes("reserve")) silenceReserveCalls += 1;
+      return Response.json({});
+    },
+  });
+  silentSock.send(new Uint8Array(32_000)); // 1s silence
+  silentSock.end();
+  const silentRes = await silentSock.result;
+  assert.equal(silentRes.status, 400);
+  assert.equal((await silentRes.json()).error, "audio_near_silence");
+  assert.equal(silenceReserveCalls, 0);
+  assert.equal(silentWritten.bytes, 0);
+
+  // Case B: reserve returns 429 -> 0 bytes written to Azure (R1 no quota bypass).
+  sdkClientMod.clearBrowserStsTokenCache();
+  const deniedWritten = { bytes: 0 };
+  const deniedSock = sdkClientMod.openDirectSdkDrill({
+    account: "u-client",
+    sourceKind: "diagnostic",
+    itemId: "diag-1",
+    loadSdk: async () => makeMockSdk([], deniedWritten),
+    fetchImpl: async url => {
+      if (String(url).includes("drill-token")) return Response.json({ token: "tok", region: "westus2", expiresAt: Date.now() + 600_000 });
+      if (String(url).includes("reserve")) return Response.json({ error: "quota_exceeded" }, { status: 429 });
+      return Response.json({});
+    },
+  });
+  deniedSock.send(makeValidWav(0.5).slice(44));
+  const deniedRes = await deniedSock.result;
+  assert.equal(deniedRes.status, 429);
+  assert.equal(deniedWritten.bytes, 0);
+
+  // Case C: happy path -> reserve precedes azure.write, resolves transport="azure_sdk_direct", fires async settle.
+  sdkClientMod.clearBrowserStsTokenCache();
+  const events = [];
+  const okWritten = { bytes: 0 };
+  let settleCalled = false;
+  const okSock = sdkClientMod.openDirectSdkDrill({
+    account: "u-client",
+    sourceKind: "diagnostic",
+    itemId: "diag-1",
+    loadSdk: async () => makeMockSdk(events, okWritten),
+    fetchImpl: async url => {
+      if (String(url).includes("drill-token")) return Response.json({ token: "tok", region: "westus2", expiresAt: Date.now() + 600_000 });
+      if (String(url).includes("reserve")) {
+        events.push("reserve.ok");
+        return Response.json({ sessionId: "sess-ok-1", referenceText: "hello", targetKey: "TH:S" });
+      }
+      if (String(url).includes("settle")) {
+        settleCalled = true;
+        return Response.json({ ok: true });
+      }
+      return Response.json({});
+    },
+  });
+  okSock.send(makeValidWav(0.5).slice(44));
+  await new Promise(r => setTimeout(r, 20));
+  okSock.end();
+  const okRes = await okSock.result;
+  assert.equal(okRes.status, 200);
+  const okBody = await okRes.json();
+  assert.equal(okBody.transport, "azure_sdk_direct");
+  assert.equal(okBody.assessmentId, "sess-ok-1");
+  assert.equal(okBody.timings.sdkRecognitionLatencyMs, 640);
+  assert.equal(okBody.timings.azureRequestId, "req-sdk-1");
+  assert.ok(events.indexOf("reserve.ok") < events.indexOf("azure.write"));
+  assert.equal(settleCalled, true);
+});
+
+test("30. Phase C1 client (R2): SDK load failure seamlessly falls back to drill-ws and replays buffered PCM", async () => {
+  sdkClientMod.clearBrowserStsTokenCache();
+  let fallbackBytes = 0;
+  let fallbackEnded = false;
+  const sock = sdkClientMod.openDirectSdkDrill({
+    account: "u-fallback",
+    sourceKind: "diagnostic",
+    itemId: "diag-1",
+    loadSdk: async () => { throw new Error("cdn_blocked"); },
+    fetchImpl: async () => Response.json({ token: "tok", region: "westus2", expiresAt: Date.now() + 600_000 }),
+    openFallbackSocket: () => ({
+      send(b) { fallbackBytes += b.byteLength; },
+      end() { fallbackEnded = true; },
+      abort() {},
+      result: Promise.resolve(Response.json({ transport: "websocket", pronScore: 96.1 })),
+    }),
+  });
+  const pcm = makeValidWav(0.5).slice(44);
+  sock.send(pcm);
+  await new Promise(r => setTimeout(r, 20));
+  sock.end();
+  const res = await sock.result;
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).transport, "websocket");
+  assert.equal(fallbackBytes, pcm.byteLength);
+  assert.equal(fallbackEnded, true);
+});
