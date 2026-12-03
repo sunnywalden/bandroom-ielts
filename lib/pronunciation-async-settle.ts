@@ -38,6 +38,9 @@ export interface DrillSettlePayload {
   actualCostMicroCny: number;
   createdAt: number;
   result: AzureAssessmentResult;
+  /** When true (Phase C direct SDK), also transitions `drill_sessions` reserved -> settled in the same batch. */
+  directSession?: boolean;
+  azureRequestId?: string | null;
 }
 
 export interface DrillSettleQueueMessage {
@@ -274,9 +277,22 @@ export async function persistAndSettleDrillAtomically(
       )
       .bind(now, p.assessmentId, p.userId),
   );
+  const markSettledIdx = stmts.length - 1;
+
+  if (p.directSession) {
+    stmts.push(
+      d1
+        .prepare(
+          `UPDATE drill_sessions
+           SET status = 'settled', azure_request_id = COALESCE(?1, azure_request_id), resolved_at = ?2
+           WHERE id = ?3 AND user_id = ?4 AND status = 'reserved'`,
+        )
+        .bind(p.azureRequestId ?? null, now, p.assessmentId, p.userId),
+    );
+  }
 
   const results = await d1.batch(stmts);
-  const markSettledRes = results[results.length - 1];
+  const markSettledRes = results[markSettledIdx];
   const alreadySettled = Number(markSettledRes?.meta?.changes ?? 0) === 0;
 
   if (!alreadySettled) {

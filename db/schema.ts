@@ -576,3 +576,22 @@ export const drillAssessments = sqliteTable("drill_assessments", {
 }, table => [
   index("drill_assessments_user_target").on(table.userId, table.targetKey, table.createdAt),
 ]);
+
+// Phase C: server-authorized direct Azure Speech SDK drill sessions.
+export const drillSessions = sqliteTable("drill_sessions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  utcDay: text("utc_day").notNull(),
+  sourceKind: text("source_kind").notNull(),
+  itemId: text("item_id").notNull(),
+  targetKey: text("target_key").notNull(),
+  referenceText: text("reference_text").notNull(),
+  reservedMs: integer("reserved_ms").notNull(),
+  reservedCostMicroCny: integer("reserved_cost_micro_cny").notNull(),
+  status: text("status").notNull().default("reserved"),
+  azureRequestId: text("azure_request_id"),
+  createdAt: integer("created_at").notNull(),
+  resolvedAt: integer("resolved_at"),
+}, table => [
+  index("drill_sessions_user_status").on(table.userId, table.status, table.createdAt),
+]);

@@ -74,6 +74,7 @@ export type DsrDeleteManifest = {
   pronunciation_targets: number;
   hvpt_attempts: number;
   drill_assessments: number;
+  drill_sessions: number;
   automation_heartbeats: number;
   user_cost_ledger: number;
   consent_events: number;
@@ -149,6 +150,8 @@ export async function exportDsr(db: DsrDb, bucket: R2Bucket, userId: string): Pr
       "SELECT * FROM hvpt_attempts WHERE user_id=? ORDER BY created_at,id", userId),
     drill_assessments: await rows(db,
       "SELECT * FROM drill_assessments WHERE user_id=? ORDER BY created_at,id", userId),
+    drill_sessions: await rows(db,
+      "SELECT * FROM drill_sessions WHERE user_id=? ORDER BY created_at,id", userId),
     automation_heartbeats: await rows(db,
       "SELECT * FROM automation_heartbeats WHERE user_id=? ORDER BY automation_id", userId),
     user_cost_ledger: await rows(db, "SELECT * FROM user_cost_ledger WHERE user_id=? ORDER BY utc_day", userId),
@@ -263,6 +266,7 @@ function buildManifest(cursor: DeleteCursor, finishedAt: number): DsrDeleteManif
     pronunciation_targets: count("pronunciationTargets"),
     hvpt_attempts: count("hvptAttempts"),
     drill_assessments: count("drillAssessments"),
+    drill_sessions: count("drillSessions"),
     automation_heartbeats: count("automationHeartbeats"),
     user_cost_ledger: count("userCostLedger"),
     consent_events: count("consentEvents"),
@@ -406,6 +410,7 @@ export async function runDsrDelete(
     await step("pronunciationTargets", "DELETE FROM pronunciation_targets WHERE user_id=?", userId);
     await step("hvptAttempts", "DELETE FROM hvpt_attempts WHERE user_id=?", userId);
     await step("drillAssessments", "DELETE FROM drill_assessments WHERE user_id=?", userId);
+    await step("drillSessions", "DELETE FROM drill_sessions WHERE user_id=?", userId);
     await step("automationHeartbeats", "DELETE FROM automation_heartbeats WHERE user_id=?", userId);
     await step("userCostLedger", "DELETE FROM user_cost_ledger WHERE user_id=?", userId);
 

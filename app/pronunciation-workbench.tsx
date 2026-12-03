@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { requestJSON } from './request-json';
 import { openDrillSocket, supportsWebSocket, type DrillSocket } from './pronunciation-ws-client';
+import { openDirectSdkDrill, preferredDrillTransport } from './pronunciation-sdk-client';
 import { referenceAudioFor } from './pronunciation-reference';
 import {
   createStreamingResampler,
@@ -458,7 +459,9 @@ export default function PronunciationWorkbench({
 
   function openAssessStream(itemId: string) {
     if (wsSupported) {
-      const sock = openDrillSocket({ account, sourceKind: prosodySourceKind, itemId });
+      const sock = preferredDrillTransport() === 'sdk'
+        ? openDirectSdkDrill({ account, sourceKind: prosodySourceKind, itemId })
+        : openDrillSocket({ account, sourceKind: prosodySourceKind, itemId });
       wsRef.current = sock;
       streamCtlRef.current = null;
       setAiBusy(true);
