@@ -15,6 +15,7 @@
  * `{ "status": number, "body": {...} }` (same JSON as the HTTP routes) and closes.
  */
 import { getTenantDb } from "@/db";
+import { resolveAzureAssessmentProfile } from "./azure-pronunciation";
 import { runStreamingDrillAssessment } from "./pronunciation-stream";
 import type { AssessSourceKind } from "./pronunciation-assess";
 
@@ -41,6 +42,7 @@ export async function handleDrillWebSocket(
   const account = url.searchParams.get("account") ?? "";
   const sourceKind = (url.searchParams.get("kind") ?? "") as AssessSourceKind;
   const itemId = (url.searchParams.get("item") ?? "").trim();
+  const profile = resolveAzureAssessmentProfile(url.searchParams.get("profile"), env);
   if (!ALLOWED_SOURCE_KINDS.has(sourceKind) || !itemId || itemId.length > 96) {
     return Response.json({ error: "invalid_assessment_target" }, { status: 400 });
   }
@@ -129,11 +131,21 @@ export async function handleDrillWebSocket(
     }
   });
 
+  const reviewQueue = env.REVIEW_QUEUE as { send(msg: unknown): Promise<unknown> } | undefined;
   const run = (async () => {
     const db = getTenantDb(userId);
     const outcome = await runStreamingDrillAssessment(
       db as unknown as Parameters<typeof runStreamingDrillAssessment>[0],
-      { userId, sourceKind, itemId, pcm, startedAt, env },
+      {
+        userId,
+        sourceKind,
+        itemId,
+        pcm,
+        startedAt,
+        env,
+        profile,
+        asyncPersist: { ctx, reviewQueue: reviewQueue ?? null },
+      },
     );
     let status: number;
     let body: Record<string, unknown>;
@@ -158,6 +170,7 @@ export async function handleDrillWebSocket(
         result: outcome.result,
         seededTargets: outcome.seededTargets,
         transport: "websocket",
+        assessmentProfile: profile,
         timings: {
           ...(outcome.timings ?? {}),
           firstChunkAtWorkerMs: ingest.first,

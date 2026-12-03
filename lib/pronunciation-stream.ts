@@ -14,12 +14,14 @@ import { QuotaError, checkDrillQuota, refundDrillQuota, settleDrillAudioMs } fro
 import { refundCost, reserveCost, utcDay } from "./cost-ledger";
 import {
   AzureAssessmentError,
+  type AzureAssessmentProfile,
   type AzureAssessmentResult,
   STREAMING_WAV_HEADER_16K_MONO,
   callAzurePronunciationAssessment,
   computeAzureMicroCny,
   recordAzureCircuitFailure,
   recordAzureCircuitSuccess,
+  resolveAzureAssessmentProfile,
 } from "./azure-pronunciation";
 import {
   type AssessDb,
@@ -30,6 +32,11 @@ import {
   gateDrillTarget,
   persistDrillSuccess,
 } from "./pronunciation-assess";
+import {
+  type AtomicD1,
+  computeSeededTargets,
+  scheduleAsyncDrillPersist,
+} from "./pronunciation-async-settle";
 
 export const STREAM_SAMPLE_RATE = 16_000;
 export const STREAM_BYTES_PER_MS = (STREAM_SAMPLE_RATE * 2) / 1000; // 32 bytes/ms
@@ -50,6 +57,11 @@ export interface StreamDrillInput {
   startedAt?: number;
   now?: number;
   fetchImpl?: typeof fetch;
+  profile?: AzureAssessmentProfile;
+  asyncPersist?: {
+    ctx: { waitUntil(p: Promise<unknown>): void };
+    reviewQueue?: { send(msg: unknown): Promise<unknown> } | null;
+  };
 }
 
 export type StreamDrillOutcome = DrillAssessOutcome & { timings?: Record<string, number> };
@@ -233,6 +245,7 @@ export async function runStreamingDrillAssessment(
     },
   });
 
+  const profile = resolveAzureAssessmentProfile(input.profile, input.env);
   const trace: { ttfbMs?: number; bodyMs?: number } = {};
   const tAzure0 = Date.now();
   let result: AzureAssessmentResult;
@@ -244,8 +257,11 @@ export async function runStreamingDrillAssessment(
       input.fetchImpl,
       trace,
       STREAM_AZURE_TIMEOUT_MS,
+      profile,
     );
-    await recordAzureCircuitSuccess(d1, now);
+    if (!input.asyncPersist) {
+      await recordAzureCircuitSuccess(d1, now);
+    }
   } catch (error) {
     await refundCost(ledger, input.userId, day, maxCost, now);
     await refundDrillQuota(d1, input.userId, STREAM_MAX_MS, now);
@@ -269,12 +285,49 @@ export async function runStreamingDrillAssessment(
   // Phase 4: settle quota/cost to the actual duration, then persist.
   const audioMs = Math.min(STREAM_MAX_MS, Math.round(forwarded / STREAM_BYTES_PER_MS));
   const actualCost = computeAzureMicroCny(audioMs);
-  await settleDrillAudioMs(d1, input.userId, STREAM_MAX_MS, audioMs, now);
-  if (maxCost > actualCost) await refundCost(ledger, input.userId, day, maxCost - actualCost, now);
+  let assessmentId: string;
+  let seededTargets: string[];
+  let persistAsync = 0;
 
-  const { assessmentId, seededTargets } = await persistDrillSuccess(
-    db, input, resolved, result, audioMs, actualCost, now,
-  );
+  if (input.asyncPersist) {
+    // Plan A: schedule atomic idempotent persistence + settlement on ctx.waitUntil
+    // BEFORE returning the WS frame so D1 latency (~190-230 ms) leaves the critical path.
+    assessmentId = crypto.randomUUID();
+    seededTargets = computeSeededTargets(result);
+    persistAsync = 1;
+    scheduleAsyncDrillPersist(
+      input.asyncPersist.ctx,
+      {
+        d1: d1 as unknown as AtomicD1,
+        db,
+        reviewQueue: input.asyncPersist.reviewQueue ?? null,
+        now: () => now,
+      },
+      {
+        assessmentId,
+        userId: input.userId,
+        utcDay: day,
+        sourceKind: input.sourceKind,
+        itemId: input.itemId,
+        targetKey: resolved.targetKey,
+        reservedMs: STREAM_MAX_MS,
+        actualAudioMs: audioMs,
+        reservedCostMicroCny: maxCost,
+        actualCostMicroCny: actualCost,
+        createdAt: now,
+        result,
+      },
+    );
+  } else {
+    await settleDrillAudioMs(d1, input.userId, STREAM_MAX_MS, audioMs, now);
+    if (maxCost > actualCost) await refundCost(ledger, input.userId, day, maxCost - actualCost, now);
+    const persisted = await persistDrillSuccess(
+      db, input, resolved, result, audioMs, actualCost, now,
+    );
+    assessmentId = persisted.assessmentId;
+    seededTargets = persisted.seededTargets;
+  }
+
   const tDone = Date.now();
   return {
     ok: true,
@@ -292,7 +345,8 @@ export async function runStreamingDrillAssessment(
       uploadEndMs: tUploadEnd - startedAt,
       azureOpenToResponseMs: tAzure1 - tAzure0,
       azureAfterUploadEndMs: tAzure1 - tUploadEnd,
-      persistMs: tDone - tAzure1,
+      persistMs: persistAsync ? 0 : tDone - tAzure1,
+      persistAsync,
       finalizeAfterUploadEndMs: tDone - tUploadEnd,
       serverTotalMs: tDone - startedAt,
       truncated: truncated ? 1 : 0,

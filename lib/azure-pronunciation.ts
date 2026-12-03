@@ -77,17 +77,50 @@ export class AzureAssessmentError extends Error {
   }
 }
 
-export function buildPronunciationAssessmentHeader(referenceText: string): string {
-  const payload = {
+export type AzureAssessmentProfile = "default" | "no_prosody" | "lean_phoneme" | "word_only";
+
+export const AZURE_ASSESSMENT_PROFILES: Record<
+  AzureAssessmentProfile,
+  {
+    Granularity: "Phoneme" | "Word";
+    EnableProsodyAssessment: boolean;
+    NBestPhonemeCount: number;
+  }
+> = {
+  default: { Granularity: "Phoneme", EnableProsodyAssessment: true, NBestPhonemeCount: 3 },
+  no_prosody: { Granularity: "Phoneme", EnableProsodyAssessment: false, NBestPhonemeCount: 3 },
+  lean_phoneme: { Granularity: "Phoneme", EnableProsodyAssessment: false, NBestPhonemeCount: 1 },
+  word_only: { Granularity: "Word", EnableProsodyAssessment: false, NBestPhonemeCount: 0 },
+};
+
+export function resolveAzureAssessmentProfile(
+  raw?: string | null,
+  envObj?: Record<string, unknown>,
+): AzureAssessmentProfile {
+  const candidate = (raw ?? (typeof envObj?.AZURE_PA_PROFILE === "string" ? envObj.AZURE_PA_PROFILE : "")).trim().toLowerCase();
+  if (candidate && candidate in AZURE_ASSESSMENT_PROFILES) {
+    return candidate as AzureAssessmentProfile;
+  }
+  return "default";
+}
+
+export function buildPronunciationAssessmentHeader(
+  referenceText: string,
+  profile: AzureAssessmentProfile = "default",
+): string {
+  const preset = AZURE_ASSESSMENT_PROFILES[profile] ?? AZURE_ASSESSMENT_PROFILES.default;
+  const payload: Record<string, unknown> = {
     ReferenceText: referenceText,
     GradingSystem: "HundredMark",
-    Granularity: "Phoneme",
+    Granularity: preset.Granularity,
     Dimension: "Comprehensive",
     EnableMiscue: true,
-    EnableProsodyAssessment: true,
+    EnableProsodyAssessment: preset.EnableProsodyAssessment,
     PhonemeAlphabet: "IPA",
-    NBestPhonemeCount: 3,
   };
+  if (preset.NBestPhonemeCount > 0) {
+    payload.NBestPhonemeCount = preset.NBestPhonemeCount;
+  }
   const jsonText = JSON.stringify(payload);
   // UTF-8 safe base64 encoding compatible with both Cloudflare Workers and Node.
   const bytes = new TextEncoder().encode(jsonText);
@@ -324,13 +357,14 @@ export async function callAzurePronunciationAssessment(
   fetchImpl: typeof fetch = fetch,
   trace?: { ttfbMs?: number; bodyMs?: number },
   timeoutMs: number = AZURE_TIMEOUT_MS,
+  profile: AzureAssessmentProfile = "default",
 ): Promise<AzureAssessmentResult> {
   const t0 = Date.now();
   const baseUrl = config.endpoint
     ? config.endpoint.replace(/\/$/, "")
     : `https://${config.region}.stt.speech.microsoft.com`;
   const url = `${baseUrl}/speech/recognition/conversation/cognitiveservices/v1?language=${AZURE_LOCALE}&format=detailed`;
-  const header = buildPronunciationAssessmentHeader(referenceText);
+  const header = buildPronunciationAssessmentHeader(referenceText, profile);
 
   let response: Response;
   try {
