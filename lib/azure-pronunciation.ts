@@ -175,54 +175,76 @@ export async function recordAzureCircuitFailure(
   return { openUntil, failures };
 }
 
-type AzureRawPhoneme = {
-  Phoneme?: string;
-  PronunciationAssessment?: {
-    AccuracyScore?: number;
-    NBestPhonemes?: Array<{ Phoneme?: string; Score?: number }>;
-  };
+type AzureScoreBag = {
+  AccuracyScore?: number;
+  FluencyScore?: number;
+  CompletenessScore?: number;
+  ProsodyScore?: number;
+  PronScore?: number;
+  ErrorType?: string;
+  NBestPhonemes?: Array<{ Phoneme?: string; Score?: number }>;
 };
 
-type AzureRawWord = {
+/**
+ * REST short-audio responses carry scores FLAT on NBest[0]/Words[]/Phonemes[];
+ * the Speech SDK JSON nests them under `PronunciationAssessment`. Accept both.
+ */
+function scoresOf<T extends { PronunciationAssessment?: AzureScoreBag } & AzureScoreBag>(o: T): AzureScoreBag {
+  return { ...(o as AzureScoreBag), ...(o.PronunciationAssessment ?? {}) };
+}
+
+type AzureRawPhoneme = AzureScoreBag & {
+  Phoneme?: string;
+  PronunciationAssessment?: AzureScoreBag;
+};
+
+type AzureRawWord = AzureScoreBag & {
   Word?: string;
-  PronunciationAssessment?: { AccuracyScore?: number; ErrorType?: string };
+  PronunciationAssessment?: AzureScoreBag;
   Phonemes?: AzureRawPhoneme[];
 };
 
 type AzureRawResponse = {
   RecognitionStatus?: string;
   DisplayText?: string;
-  NBest?: Array<{
+  NBest?: Array<AzureScoreBag & {
     Display?: string;
-    PronunciationAssessment?: {
-      AccuracyScore?: number;
-      FluencyScore?: number;
-      CompletenessScore?: number;
-      ProsodyScore?: number;
-      PronScore?: number;
-    };
+    PronunciationAssessment?: AzureScoreBag;
     Words?: AzureRawWord[];
   }>;
 };
 
 export function parseAzureAssessmentResponse(raw: AzureRawResponse): AzureAssessmentResult {
+  const status = raw.RecognitionStatus;
+  if (status && status !== "Success") {
+    if (status === "Error") {
+      throw new AzureAssessmentError("azure_recognition_error", "评测服务内部错误，请稍后重试。", true);
+    }
+    // InitialSilenceTimeout / BabbleTimeout / NoMatch: audio reached Azure but no usable speech.
+    throw new AzureAssessmentError(
+      `azure_${status.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()}`,
+      "未能识别到有效语音内容，请清晰朗读后重试。",
+      false,
+    );
+  }
   const best = raw.NBest?.[0];
-  if (!best || !best.PronunciationAssessment) {
+  const pa = best ? scoresOf(best) : undefined;
+  if (!best || !pa || pa.AccuracyScore === undefined) {
     throw new AzureAssessmentError(
       "azure_empty_recognition",
       "未能识别到有效语音内容，请清晰朗读后重试。",
       false,
     );
   }
-  const pa = best.PronunciationAssessment;
   const weakPairs: AzureAssessmentResult["weakPairs"] = [];
   const words: NormalizedWordScore[] = (best.Words ?? []).map(w => {
     const wordText = w.Word ?? "";
     const phonemes: NormalizedPhonemeScore[] = (w.Phonemes ?? []).map(p => {
       const ipa = p.Phoneme ?? "";
       const arpabet = ipaToArpabet(ipa);
-      const accuracyScore = Number(p.PronunciationAssessment?.AccuracyScore ?? 0);
-      const nbest = p.PronunciationAssessment?.NBestPhonemes ?? [];
+      const ps = scoresOf(p);
+      const accuracyScore = Number(ps.AccuracyScore ?? 0);
+      const nbest = ps.NBestPhonemes ?? [];
       let confusedIpa: string | null = null;
       let confusedArpabet: string | null = null;
       if (accuracyScore < 70 && nbest.length > 0) {
@@ -245,10 +267,11 @@ export function parseAzureAssessmentResponse(raw: AzureRawResponse): AzureAssess
       }
       return { ipa, arpabet, accuracyScore, confusedIpa, confusedArpabet };
     });
+    const ws = scoresOf(w);
     return {
       word: wordText,
-      accuracyScore: Number(w.PronunciationAssessment?.AccuracyScore ?? 0),
-      errorType: w.PronunciationAssessment?.ErrorType ?? "None",
+      accuracyScore: Number(ws.AccuracyScore ?? 0),
+      errorType: ws.ErrorType ?? "None",
       phonemes,
     };
   });
@@ -268,12 +291,41 @@ export function parseAzureAssessmentResponse(raw: AzureRawResponse): AzureAssess
   };
 }
 
+const STREAM_CHUNK_BYTES = 16 * 1024;
+
+/**
+ * Streaming WAV header used by Microsoft's chunked REST sample
+ * (`WaveHeader16K16BitMono`): RIFF/fmt(18) 16 kHz mono 16-bit PCM, data size 0 (unknown length).
+ */
+export const STREAMING_WAV_HEADER_16K_MONO = new Uint8Array([
+  82, 73, 70, 70, 78, 128, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 18, 0, 0, 0, 1, 0, 1, 0,
+  128, 62, 0, 0, 0, 125, 0, 0, 2, 0, 16, 0, 0, 0, 100, 97, 116, 97, 0, 0, 0, 0,
+]);
+
+function streamBytes(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.byteLength) {
+        controller.close();
+        return;
+      }
+      const end = Math.min(offset + STREAM_CHUNK_BYTES, bytes.byteLength);
+      controller.enqueue(bytes.subarray(offset, end));
+      offset = end;
+    },
+  });
+}
+
 export async function callAzurePronunciationAssessment(
   config: AzureConfig,
   referenceText: string,
-  wavBytes: Uint8Array,
+  wavBytes: Uint8Array | ReadableStream<Uint8Array>,
   fetchImpl: typeof fetch = fetch,
+  trace?: { ttfbMs?: number; bodyMs?: number },
+  timeoutMs: number = AZURE_TIMEOUT_MS,
 ): Promise<AzureAssessmentResult> {
+  const t0 = Date.now();
   const baseUrl = config.endpoint
     ? config.endpoint.replace(/\/$/, "")
     : `https://${config.region}.stt.speech.microsoft.com`;
@@ -290,8 +342,9 @@ export async function callAzurePronunciationAssessment(
         Accept: "application/json",
         "Pronunciation-Assessment": header,
       },
-      body: wavBytes as unknown as BodyInit,
-      signal: AbortSignal.timeout(AZURE_TIMEOUT_MS),
+      // A1: non-fixed-length ReadableStream => chunked transfer to Azure (Microsoft's latency recommendation).
+      body: (wavBytes instanceof ReadableStream ? wavBytes : streamBytes(wavBytes)) as unknown as BodyInit,
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     const isTimeout = error instanceof Error && error.name === "TimeoutError";
@@ -302,6 +355,7 @@ export async function callAzurePronunciationAssessment(
     );
   }
 
+  if (trace) trace.ttfbMs = Date.now() - t0;
   if (!response.ok) {
     const retryable = response.status === 429 || response.status >= 500;
     throw new AzureAssessmentError(
@@ -313,5 +367,6 @@ export async function callAzurePronunciationAssessment(
   }
 
   const raw = (await response.json()) as AzureRawResponse;
+  if (trace) trace.bodyMs = Date.now() - t0 - (trace.ttfbMs ?? 0);
   return parseAzureAssessmentResponse(raw);
 }

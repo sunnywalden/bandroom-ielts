@@ -187,14 +187,28 @@ export function validateWav16kMono(bytes: Uint8Array): {
   if (audioFormat !== 1 || channels !== 1 || sampleRate !== TARGET_SAMPLE_RATE || bitsPerSample !== 16) {
     return { ok: false, error: "unsupported_wav_format" };
   }
-  const dataBytes = bytes.byteLength - 44;
+  // Walk RIFF chunks: ffmpeg/other encoders put LIST (etc.) before `data`, so PCM is not always at byte 44.
+  let dataStart = -1;
+  let dataBytes = 0;
+  for (let off = 12; off + 8 <= bytes.byteLength; ) {
+    const id = String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
+    const size = view.getUint32(off + 4, true);
+    if (id === "data") {
+      dataStart = off + 8;
+      // Streaming encoders may write 0 / 0xFFFFFFFF; clamp to what is actually present.
+      dataBytes = Math.min(size === 0 || size === 0xffffffff ? Infinity : size, bytes.byteLength - dataStart);
+      break;
+    }
+    off += 8 + size + (size & 1);
+  }
+  if (dataStart < 0) return { ok: false, error: "invalid_wav_header" };
   const sampleCount = Math.floor(dataBytes / 2);
   const durationMs = Math.round((sampleCount / TARGET_SAMPLE_RATE) * 1000);
   if (durationMs < MIN_DRILL_SECONDS * 1000) return { ok: false, error: "audio_too_short" };
   if (durationMs > MAX_DRILL_SECONDS * 1000) return { ok: false, error: "audio_too_long" };
 
   let sumSq = 0;
-  for (let i = 44; i + 1 < bytes.byteLength; i += 2) {
+  for (let i = dataStart; i + 1 < dataStart + dataBytes; i += 2) {
     const sample = view.getInt16(i, true) / 32768;
     sumSq += sample * sample;
   }
@@ -347,4 +361,64 @@ export function extractF0VisualContour(
     rangeSemitones,
     points,
   };
+}
+
+/** Convert Float32 [-1, 1] samples to little-endian 16-bit PCM bytes. */
+export function floatToPcm16Bytes(samples: Float32Array): Uint8Array {
+  const out = new Uint8Array(samples.length * 2);
+  const view = new DataView(out.buffer);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return out;
+}
+
+/**
+ * Stateful linear resampler for live capture: feeds arbitrary-size blocks at
+ * `sourceRate` and returns contiguous 16 kHz blocks without seams.
+ */
+export function createStreamingResampler(sourceRate: number): (block: Float32Array) => Float32Array {
+  if (sourceRate === TARGET_SAMPLE_RATE) return block => new Float32Array(block);
+  const ratio = sourceRate / TARGET_SAMPLE_RATE;
+  let pos = 0; // fractional read position relative to the start of `prev + block`
+  let prev: number | null = null;
+  return block => {
+    const src = prev === null ? block : (() => {
+      const joined = new Float32Array(block.length + 1);
+      joined[0] = prev;
+      joined.set(block, 1);
+      return joined;
+    })();
+    const out: number[] = [];
+    while (pos + 1 < src.length) {
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      out.push(src[idx] + (src[idx + 1] - src[idx]) * frac);
+      pos += ratio;
+    }
+    // Carry the last sample so the next block interpolates across the seam.
+    pos -= src.length - 1;
+    prev = src[src.length - 1];
+    return Float32Array.from(out);
+  };
+}
+
+/** Feature-detect fetch request-body streaming (Chrome 105+ over HTTP/2). */
+export function supportsRequestStreams(): boolean {
+  try {
+    let duplexAccessed = false;
+    const init = {
+      body: new ReadableStream(),
+      method: 'POST',
+      get duplex() {
+        duplexAccessed = true;
+        return 'half';
+      },
+    };
+    const hasContentType = new Request('https://stream.invalid/', init as RequestInit).headers.has('Content-Type');
+    return duplexAccessed && !hasContentType;
+  } catch {
+    return false;
+  }
 }

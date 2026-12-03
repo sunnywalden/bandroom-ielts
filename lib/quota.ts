@@ -115,6 +115,35 @@ export async function checkDrillQuota(
   }
 }
 
+/** Give back one drill call + its audio ms after an upstream (Azure) failure. */
+export async function refundDrillQuota(
+  db: D1,
+  userId: string,
+  audioMs: number,
+  now = Date.now(),
+): Promise<void> {
+  const clampedMs = Math.max(0, Math.round(audioMs));
+  await db.prepare(
+    "UPDATE user_usage_daily SET drill_calls=MAX(0, drill_calls-1), drill_audio_ms=MAX(0, drill_audio_ms-?), updated_at=? " +
+    "WHERE user_id=? AND utc_day=?",
+  ).bind(clampedMs, now, userId, utcDay(now)).run();
+}
+
+/** Settle a drill reservation made at the maximum duration down to the actual audio length. */
+export async function settleDrillAudioMs(
+  db: D1,
+  userId: string,
+  reservedMs: number,
+  actualMs: number,
+  now = Date.now(),
+): Promise<void> {
+  const diff = Math.max(0, Math.round(reservedMs) - Math.max(0, Math.round(actualMs)));
+  if (diff === 0) return;
+  await db.prepare(
+    "UPDATE user_usage_daily SET drill_audio_ms=MAX(0, drill_audio_ms-?), updated_at=? WHERE user_id=? AND utc_day=?",
+  ).bind(diff, now, userId, utcDay(now)).run();
+}
+
 /** Queue-depth guard: refuse new submissions when too many tasks are pending. */
 export async function checkQueueDepth(db: D1, userId: string): Promise<void> {
   const row = await db.prepare(
