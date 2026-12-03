@@ -244,3 +244,21 @@ def test_run_one_carries_claim_entitlements_to_process(tmp_path):
     client2 = FakeClient({"task": {"id": "t2", "userId": "u2", "fence": 1}})
     assert tq.run_one(client2, proc, budget) == "processed"
     assert seen["entitlements"] is None
+
+
+def test_run_one_blocks_on_non_retryable_model_error(tmp_path):
+    """A deterministic provider rejection becomes one blocked task, not four retries."""
+    class DeterministicModelError(Exception):
+        code = "model_provider_arrears"
+        retryable = False
+
+    budget = tq.UserBudget(tmp_path / "b.json", per_user_cap_cny=5.0)
+    client = FakeClient({"task": {"id": "t1", "userId": "u1", "fence": 1}})
+
+    def overdue(task):
+        raise DeterministicModelError("account requires payment")
+
+    assert tq.run_one(client, overdue, budget) == "blocked"
+    fail = next(c for c in client.calls if c[0] == "fail_review_task")[1]
+    assert fail["retryable"] is False
+    assert fail["code"] == "model_provider_arrears"

@@ -3,6 +3,7 @@ import { callCoach, coachTools } from "@/lib/coach";
 import { mcpToolAllowed, mcpToolsForScope } from "@/lib/mcp-scope";
 import { auditServiceCall } from "@/lib/service-audit";
 import { isEmptyClaim } from "@/lib/claim-audit";
+import { cloudExecutorMode } from "@/lib/executor/cloud-review";
 import { env } from "cloudflare:workers";
 import { consentGate, crossOrigin, json, limitedBody } from "../api/shared";
 
@@ -78,9 +79,21 @@ export async function POST(request:Request) {
       // invalid/failed lease leaves this undefined and the audit stays
       // service-scoped (userId=null, taskId=null).
       let verifiedUid:string|undefined;
+      const execMode = cloudExecutorMode(env as { BANDROOM_EXECUTOR?: string });
+      const queue = (env as { REVIEW_QUEUE?: { send(message: unknown, options?: { delaySeconds?: number }): Promise<void> } }).REVIEW_QUEUE;
       const result=await callCoach(auth.user.userId,message.params.name,message.params.arguments??{},{
         onLeaseVerified:lease=>{verifiedUid=lease.uid;},
         scope:auth.scope??undefined,
+        // A local-runner failure must not strand the learner in a minute-scale
+        // backoff: hand retryable workplace tasks to the cloud queue at once.
+        ...(auth.scope==="coach-runner"&&queue&&(execMode==="cloud"||execMode==="hybrid")
+          ? {
+            onRetryableWorkplaceFailure:async (task:{id:string;userId:string})=>{
+              try{await queue.send({taskId:task.id,userId:task.userId});}
+              catch(error){console.warn(JSON.stringify({event:"review_fallback_enqueue_failed",taskId:task.id,error:String(error)}));}
+            },
+          }
+          : {}),
       });
       // An idle daemon polls the queue every few seconds; an empty claim carries
       // no task, tenant or learner action, so it is not written to the audit

@@ -22,6 +22,7 @@ export default function FeedbackView({
   feedback,
   feedbackRecordingId,
   taskState,
+  taskError,
   taskStageName,
   taskKindName,
   reviewStatusLine,
@@ -47,6 +48,7 @@ export default function FeedbackView({
   feedback: FeedbackItem[];
   feedbackRecordingId: string | null;
   taskState: string;
+  taskError?: string | null;
   taskStageName: string | null;
   taskKindName: string | null;
   reviewStatusLine: string;
@@ -81,8 +83,8 @@ export default function FeedbackView({
       {sortedTurnReviews.length === 0 && feedback.length === 0 && (
         <div className="panel wait-panel" role="status">
           <p className="label">评审进度</p>
-          <p className="wait-main">🎧 {stageStatusLabel(taskState || 'queued', taskStageName, taskKindName)}</p>
-          {reviewStatusLine && <p className="wait-sub">{reviewStatusLine}</p>}
+          <p className="wait-main">🎧 {stageStatusLabel(taskState || 'queued', taskStageName, taskKindName, taskError)}</p>
+          {reviewStatusLine && !(taskState === 'blocked' && taskError === 'model_provider_arrears') && <p className="wait-sub">{reviewStatusLine}</p>}
           <p className="wait-sub">反馈生成后将自动呈现；基于你的原话与任务成功标准逐条给出证据，不打假分。</p>
         </div>
       )}

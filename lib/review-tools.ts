@@ -20,6 +20,7 @@ import {
   ReviewTaskError, type ReviewTask, type ReviewTaskDb,
 } from "./review-tasks";
 import { signLease, leaseEnabled, verifyLease, type LeasePayload } from "./lease";
+import { recordProviderArrears } from "./executor/cloud-review";
 import { assertConsent, ConsentError } from "./consent";
 import { hasEntitlement } from "./entitlement";
 import { drizzleFromBinding } from "@/db";
@@ -197,6 +198,11 @@ export type ReviewToolOptions = {
    * service principal may write the service-level heartbeat that every tenant
    * reads; a learner or owner call never reaches the shared row. */
   scope?: string;
+  /** V3 latency: a retryable workplace task failed on the local runner. The
+   * MCP route uses this to hand the task to the cloud queue immediately,
+   * instead of leaving the learner in a five-minute backoff. Best-effort:
+   * failures never change the fail_review_task response. */
+  onRetryableWorkplaceFailure?: (task: ReviewTask) => void | Promise<void>;
 };
 
 type EffectiveScope = {
@@ -374,6 +380,11 @@ export async function callReviewTool(
           ...input, taskId: scope.task, fence: scope.fence, revocationEpoch: scope.revocationEpoch,
           claimedBy: verified?.rid,
         });
+        if (input.code === "model_provider_arrears") await recordProviderArrears(db, Date.now());
+        if (task.contextKind === "workplace" && task.state === "retry_wait") {
+          try { await options.onRetryableWorkplaceFailure?.(task); }
+          catch { /* the fail itself is already durable; the cron sweep is the safety net */ }
+        }
         await recordAnalysisEvent(db, {
           taskId: scope.task, fence: scope.fence, event: "fail_review_task", stage: task.stage,
           outcome: task.state, metadata: { code: input.code, nextAt: task.nextAt },

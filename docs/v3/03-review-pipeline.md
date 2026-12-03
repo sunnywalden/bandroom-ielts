@@ -71,3 +71,11 @@
 | 验收 | 1. 只停用本机 runner 对 **职场** 任务的领取之后，职场文字 P95 ≤ 90 秒；口语在探针通过时 P95 ≤ 150 秒。雅思任务不被云端领取，本机 runner 仍在时雅思行为不变。2. hybrid 下同一任务不会被两方完成。消息里的 userId 与行不一致时不调用模型。3. TS 与 Python 校验器在 50 条样例上结论一致。4. 含雅思分、水平声称、编造同事反应的文本被拒绝并重试。5. 连续 5 次可重试的模型失败后 60 秒内不再调用。同一 fence 的重复投递只记一次费用。格式错误一次就进入 `blocked`。 |
 | 回滚 | `BANDROOM_EXECUTOR=local` 停用云端。已在队列里的消息被 ack 为「交给本机」，不调用模型。未处理的职场任务仍可由本机领取。 |
 | 工作量 | C1 1.5 人日；C2 7–9 人日。提示词与校验移植约占一半【推断】。 |
+
+## 2026-12-03 实现后修订：时延与重试
+
+- **hybrid 等待**：口语任务等本机 runner 的时间由 45s 降为 15s（`HYBRID_SPOKEN_WAIT_MS`）。本机 runner 常驻轮询，生产实测领取约 6s；等待过长只会拖慢云端接管。
+- **队列不丢消息**：消费者遇到 `next_at` 未到或租约仍被本机持有时，按到期时间重投（`retry_later`），不再 `claim_skipped → ack`。生产 cron 增加每分钟 `* * * * *` 兜底扫描（`findDueWorkplaceTasks`，上限 50）；`0 3 * * *` 继续只负责 retention/metrics。
+- **本机失败快速接管**：MCP `fail_review_task` 对 `contextKind=workplace` 的可重试失败立即向 `REVIEW_QUEUE` 投递；云端 `claimTaskById` 的 `claimRunnerFailure` 允许在 `next_at` 之前接管（租约已死，fence+1 保证唯一）。本机 runner 的 5 分钟默认 backoff 不再直接暴露给学习者。
+- **ETA 诚实**：`estimateEtaSeconds` 增加 `retryDelaySeconds`；`getReviewStatus` 返回 `retrying`，状态行显示「含 N 项重试等待」。原先固定 45/75s 的估算不能覆盖 5 分钟 backoff。
+- **提示词**：`runner/prompts/workplace_grounded_audio.txt` 与 `lib/executor/prompts.ts` 明确禁止 IPA/音素符号，避免 `ipa_notation_outside_tier_section` 反复重试。

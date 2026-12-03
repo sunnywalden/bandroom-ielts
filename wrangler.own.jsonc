@@ -36,10 +36,12 @@
   // MT-3 retention sweep: daily at 03:00 UTC. The scheduled handler
   // (worker/index.ts) seeds retention_policy, purges expired speaking/ and
   // review-checkpoints/ R2 objects, and anonymizes old analysis_events.
+  // The minute trigger re-enqueues due/expired workplace tasks; it is the
+  // safety net when a queue delivery is deferred or dropped.
   // NOTE: the private production config (dist/server/wrangler.prod.json) is
-  // generated independently and must declare the same trigger:
-  //   "triggers": { "crons": ["0 3 * * *"] }
+  // generated independently and must declare the same triggers:
+  //   "triggers": { "crons": ["* * * * *", "0 3 * * *"] }
   "triggers": {
-    "crons": ["0 3 * * *"]
+    "crons": ["* * * * *", "0 3 * * *"]
   }
 }

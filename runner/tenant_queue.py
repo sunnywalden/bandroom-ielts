@@ -361,9 +361,20 @@ def run_one(
         budget.refund_task(task_id)
         _fail(client, task_id, fence, exc.code, logger, retryable=True, lease=lease)
         return "yielded"
-    except Exception as exc:  # noqa: BLE001 - classify as a retryable failure
+    except Exception as exc:  # noqa: BLE001 - classify by the exception's own flag
         if logger:
             logger.warning("tenant_task_failed task=%s error=%s", task_id, str(exc)[:160])
+        # ModelError (and similar) marks deterministic rejections — auth
+        # failures, provider arrears, malformed requests — with retryable=False.
+        # Retrying those only burns claim attempts and leaves the learner in a
+        # "后台暂时繁忙" loop; record a non-retryable failure so the task is
+        # blocked once and the UI can state the real cause.
+        retryable = bool(getattr(exc, "retryable", True))
+        if not retryable:
+            code = str(getattr(exc, "code", "") or "runner_error")
+            budget.refund_task(task_id)
+            _fail(client, task_id, fence, code, logger, retryable=False, lease=lease)
+            return "blocked"
     # Retryable failure: the attempt spends again when it is retried, so return
     # this attempt's reservation to the tenant's daily budget.
     budget.refund_task(task_id)

@@ -260,10 +260,11 @@ export function WorkplaceInner({
   const [busy, setBusy] = useState(false);
   const [attemptId, setAttemptId] = useState(initialAttemptId ?? '');
   const [taskState, setTaskState] = useState('');
+  const [taskError, setTaskError] = useState<string | null>(null);
   const [taskStageName, setTaskStageName] = useState<string | null>(null);
   const [taskKindName, setTaskKindName] = useState<string | null>(null);
   const [reviewStatus, setReviewStatus] = useState<{
-    executor: 'local' | 'cloud' | 'hybrid' | 'none'; online: boolean; queued: number; running: number; etaSeconds: number | null;
+    executor: 'local' | 'cloud' | 'hybrid' | 'none'; online: boolean; providerArrears?: boolean; queued: number; retrying: number; running: number; etaSeconds: number | null;
   } | null>(null);
   const [feedbackRecordingId, setFeedbackRecordingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
@@ -524,7 +525,16 @@ export function WorkplaceInner({
         const hit = list.find(s => s.id === targetScId);
         if (hit) {
           setSelected(hit);
-          if (parsedUrl.view === 'quickprep' || initialRoute === 'quickprep') {
+          const feedbackAttempt = parsedUrl.view === 'feedback' || initialRoute === 'feedback'
+            ? (parsedUrl.attemptId || initialAttemptId || '') : '';
+          if (feedbackAttempt) {
+            // A feedback deep link carries ?scenario=... for the header; it
+            // must still land on the review-progress/feedback surface, not the
+            // scenario hub. Without this, a pending review opened from history
+            // silently shows the scenario page and hides its progress.
+            setAttemptId(feedbackAttempt);
+            setView('feedback');
+          } else if (parsedUrl.view === 'quickprep' || initialRoute === 'quickprep') {
             const si = hit.tasks.findIndex(t => t.kind === 'spoken-turn');
             setTaskIndex(si >= 0 ? si : 0);
             setView('quickprep');
@@ -609,6 +619,7 @@ export function WorkplaceInner({
     if (disposedRef.current) return;
     if (res.response.ok) {
       setTaskState(res.data.state);
+      setTaskError(res.data.lastError ?? null);
       setTaskStageName(res.data.stage ?? null);
       setTaskKindName(res.data.kind ?? null);
       if (res.data.recordingId) setFeedbackRecordingId(res.data.recordingId);
@@ -638,7 +649,7 @@ export function WorkplaceInner({
   const refreshReviewStatus = useCallback(async () => {
     try {
       const res = await requestJSON<{
-        executor: 'local' | 'cloud' | 'hybrid' | 'none'; online: boolean; queued: number; running: number; etaSeconds: number | null;
+        executor: 'local' | 'cloud' | 'hybrid' | 'none'; online: boolean; providerArrears?: boolean; queued: number; retrying: number; running: number; etaSeconds: number | null;
       }>('/api/workplace/review-status', { cache: 'no-store' });
       if (res.response.ok) setReviewStatus(res.data);
     } catch { /* advisory */ }
@@ -657,10 +668,12 @@ export function WorkplaceInner({
   const reviewStatusLine = (() => {
     if (!reviewStatus) return '';
     if (reviewStatus.executor === 'none') return '评审服务未配置，录音已为你保留。';
+    if (reviewStatus.providerArrears) return '评审模型额度不足，录音已保留；充值后重新提交即可。';
     if (!reviewStatus.online) return '评审服务离线，录音已保留；服务恢复后会自动处理。';
     const eta = reviewStatus.etaSeconds;
     const etaText = eta === null ? '预计时间待定' : eta <= 60 ? '预计 1 分钟内' : `预计约 ${Math.ceil(eta / 60)} 分钟`;
-    return `评审服务在线 · 排队 ${reviewStatus.queued} 项 · ${etaText}`;
+    const retryText = reviewStatus.retrying > 0 ? `（含 ${reviewStatus.retrying} 项重试等待）` : '';
+    return `评审服务在线 · 排队 ${reviewStatus.queued} 项${retryText} · ${etaText}`;
   })();
 
   const resetVoice = useCallback(() => {
@@ -1005,7 +1018,7 @@ export function WorkplaceInner({
     writeJsonStorage(HISTORY_STORAGE_KEY, updatedRecent);
 
     setAttemptId(res.data.attemptId);
-    setTaskState('queued'); setTaskStageName('read_input'); setTaskKindName(isSpoken ? 'speaking' : 'text');
+    setTaskState('queued'); setTaskError(null); setTaskStageName('read_input'); setTaskKindName(isSpoken ? 'speaking' : 'text');
 
     if (isScripted) {
       setTurnReviews(prev => ({
@@ -1099,7 +1112,7 @@ export function WorkplaceInner({
     setStateNotice('');
     if (item.attemptId) {
       setAttemptId(item.attemptId); setFeedback([]); setTurnReviews({});
-      setFeedbackRecordingId(null); setTaskState('queued');
+      setFeedbackRecordingId(null); setTaskState('queued'); setTaskError(null);
       setView('feedback');
       pushUrl('feedback', { attemptId: item.attemptId, scenarioId: sc.id });
       void poll(item.attemptId, sc.successCriteria);
@@ -1462,6 +1475,7 @@ export function WorkplaceInner({
           feedback={feedback}
           feedbackRecordingId={feedbackRecordingId}
           taskState={taskState}
+          taskError={taskError}
           taskStageName={taskStageName}
           taskKindName={taskKindName}
           reviewStatusLine={reviewStatusLine}

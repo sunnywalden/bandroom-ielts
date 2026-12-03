@@ -82,3 +82,16 @@
 3. **VERIFICATION #9（F2 真机移动端闭环与 Lighthouse PWA 可安装性）**：在物理 iOS Safari（iPhone 主屏安装 + 录音回放）及 Android Chrome 上完成从进入 `/workplace` → 360px 竖屏录音/提交/查看反馈 → 离线查看句库的完整闭环验证。
 4. **VERIFICATION #12（云端单日预算与账单对账）**：启用 `hybrid` 运行 1 周后，访问只读 `/admin` 核对每日消耗（上限 ¥20）与实际云厂商账单偏差在 2 倍以内。
 5. **决策 4（D2 / D3 / E1 内容审校与增量发布）**：完成 `engineering-manager`（8 包）、海外求职轨道（16 包）、DevOps AI（8 包）内容审校后，将对应条目填入 `lib/workplace/content/review-manifest.ts` 并执行 `node scripts/seed-workplace.mjs` 写入 D1，目录总量将从 107 增至 139。
+
+---
+
+## 5. 2026-12-03 追加交付：录音提前结束 + 评审时延
+
+- **提前结束录音**：`app/speaking-recorder.tsx` / `app/speaking.tsx` / `app/workplace/PracticeView.tsx` 提供「结束录音」与「结束录音并上传」按钮，录音不再必须等到限时倒计时。生产验收：45s 任务在第 6 秒点「结束录音」后立即进入试听/上传，提交按钮可用。
+- **评审时延与可靠性**：
+  - `HYBRID_SPOKEN_WAIT_MS` 45s → 15s（本机 runner 实测约 6s 领取），云端接管少等 30s。
+  - Queue 消费者对未到期/租约未结束的任务按 `next_at`/`lease_until` 重投，不再直接 ack 丢消息；生产 cron 增加 `* * * * *`，每分钟对到期/租约过期的职场任务兜底入队（保留 `0 3 * * *` 做 retention/metrics）。
+  - 本机 runner 的可重试失败（含 `ipa_notation_outside_tier_section`）经 MCP `fail_review_task` 立即入队；云端以 fence+1 越过 runner 的 5 分钟 backoff 接管（`claimRunnerFailure`）。
+  - `getReviewStatus` 把 `retry_wait` 的实际 backoff 计入 ETA，并在状态行显示「含 N 项重试等待」，不再给出 2 分钟而实际停 5 分钟。
+  - `runner/prompts/workplace_grounded_audio.txt` 与云端提示词显式禁止输出 IPA 符号，消除该重试类失败。
+- **验证**：`npm run test:workplace` 27/27；`cloud-executor` + `review-status` 15/15（新增 runner 失败接管、backoff 重投、ETA backoff 用例）；`review-tools` 177 checks 通过；`tsc --noEmit` 仅剩 4 个既有跨文件类型提示；`npm run build` 成功；Worker 部署版本 `a6e7e4e0-2d88-41f2-9739-a414c180467b`（cron `* * * * *` + `0 3 * * *` 已确认）。

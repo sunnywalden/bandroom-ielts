@@ -6,6 +6,8 @@ Deploy via `scripts/own-deploy.mjs` merged over the vinext build output using `w
 
 **Build gotcha:** `pnpm run build` regenerates `dist/server/wrangler.json` and removes any private `wrangler.prod.json`; restore your private config before `wrangler deploy --config dist/server/wrangler.prod.json`.
 
+**Review retry schedule:** the private prod config must carry `"triggers": { "crons": ["* * * * *", "0 3 * * *"] }`. The minute sweep re-enqueues due or lease-expired workplace review tasks (queue safety net); the daily 03:00 run keeps retention and metrics only.
+
 ## Authentication
 
 Worker-level CF Access application; the adapter validates JWTs (aud) and service tokens. Unauthenticated requests receive a 302 to Access. Owner-only MCP tools additionally require owner scope.

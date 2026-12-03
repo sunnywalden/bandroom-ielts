@@ -42,7 +42,15 @@ export const CLOUD_SPOKEN_ANALYSIS_VERSION = "cloud-transcript-v1";
 export const DAILY_BUDGET_CAP_MICRO_CNY = cnyToMicroCny(20);
 export const TEXT_COST_MICRO_CNY = cnyToMicroCny(0.05);
 export const SPOKEN_COST_MICRO_CNY = cnyToMicroCny(0.10);
-export const HYBRID_SPOKEN_WAIT_MS = 45_000;
+// The local runner polls every few seconds and normally claims a spoken task
+// within ~6 s. A long grace only delays the cloud fallback; 15 s still gives
+// the runner a fair chance while cutting queue latency by 30 s.
+export const HYBRID_SPOKEN_WAIT_MS = 15_000;
+// Cloud consumers that arrive while the runner still owns the lease (or while
+// a retry backoff is pending) are re-delivered at the due time instead of being
+// acked into the daily safety net.
+export const QUEUE_RETRY_FLOOR_MS = 1_000;
+export const QUEUE_RETRY_CEILING_MS = 12 * 60 * 60_000;
 export const CIRCUIT_BREAKER_THRESHOLD = 5;
 export const CIRCUIT_BREAKER_COOLDOWN_MS = 60_000;
 export const WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
@@ -134,6 +142,18 @@ export async function allowCloudModelCall(db: ReviewTaskDb, name = "dashscope", 
   } catch {
     return true;
   }
+}
+
+/** Mark the provider as out of credit without opening the circuit breaker.
+ * Repeated tasks still attempt (and fail closed) so recovery after a top-up is
+ * immediate; the flag only makes the learner-facing status honest. */
+export async function recordProviderArrears(db: ReviewTaskDb, now = Date.now()): Promise<void> {
+  try {
+    await db.prepare(
+      "INSERT INTO executor_circuit_state(name, consecutive_failures, open_until, last_error, updated_at) VALUES ('dashscope',0,NULL,'model_provider_arrears',?) " +
+      "ON CONFLICT(name) DO UPDATE SET last_error='model_provider_arrears', updated_at=excluded.updated_at",
+    ).bind(now).run();
+  } catch { /* ignore if pre-migration */ }
 }
 
 export async function recordCircuitSuccess(db: ReviewTaskDb, name = "dashscope", now = Date.now()): Promise<void> {
@@ -239,11 +259,33 @@ async function defaultCompleteLlm(messages: { system: string; user: string }, en
   if (resp.status === 429 || resp.status >= 500) {
     throw new CloudExecutorError("model_unavailable", `model HTTP ${resp.status}`, true);
   }
-  if (resp.status === 401 || resp.status === 403) {
-    throw new CloudExecutorError("model_auth_failed", `model auth HTTP ${resp.status}`, false);
-  }
   if (!resp.ok) {
-    throw new CloudExecutorError("model_request_rejected", `model HTTP ${resp.status}`, false);
+    // Surface the provider's own reason (code/message only, truncated) so a
+    // quota/arrears problem is distinguishable from a transient failure and the
+    // learner sees an honest state instead of "请稍候".
+    let providerCode = "";
+    let providerDetail = "";
+    try {
+      const raw = await resp.text();
+      const parsed = JSON.parse(raw) as { error?: { code?: unknown; message?: unknown }; code?: unknown; message?: unknown };
+      providerCode = String(parsed?.error?.code ?? parsed?.code ?? "");
+      providerDetail = String(parsed?.error?.message ?? parsed?.message ?? "").replace(/\s+/g, " ").slice(0, 200);
+    } catch { /* error body is advisory */ }
+    if (resp.status === 401 || resp.status === 403) {
+      throw new CloudExecutorError("model_auth_failed", `model auth HTTP ${resp.status}`, false);
+    }
+    if (/arrear|overdue|good standing|insufficient|balance/i.test(providerCode + " " + providerDetail)) {
+      throw new CloudExecutorError(
+        "model_provider_arrears",
+        `model provider account requires payment${providerCode ? ` (${providerCode})` : ""}`,
+        false,
+      );
+    }
+    throw new CloudExecutorError(
+      "model_request_rejected",
+      `model HTTP ${resp.status}${providerCode ? ` (${providerCode})` : ""}${providerDetail ? `: ${providerDetail}` : ""}`,
+      false,
+    );
   }
   const body = await resp.json() as { choices?: Array<{ message?: { content?: unknown } }> };
   const content = body?.choices?.[0]?.message?.content;
@@ -257,6 +299,7 @@ export type ProcessQueueOutcome =
   | "completed"
   | "duplicate"
   | "deferred_to_local"
+  | "retry_later"
   | "skipped_mode"
   | "missing"
   | "user_mismatch"
@@ -265,6 +308,13 @@ export type ProcessQueueOutcome =
   | "claim_skipped"
   | "failed_retryable"
   | "blocked";
+
+export type ProcessQueueResult = {
+  outcome: ProcessQueueOutcome;
+  code?: string;
+  /** For outcomes that should be re-delivered, how long to wait first. */
+  retryAfterMs?: number;
+};
 
 function logReviewCompleted(taskId: string, tier: string, latencyMs: number) {
   console.log(JSON.stringify({ event: "review_completed", taskId, executor: "cloud", tier, latencyMs }));
@@ -278,7 +328,7 @@ export async function processWorkplaceQueueMessage(
   env: CloudExecutorEnv,
   message: QueueTaskMessage,
   deps: CloudExecutorDeps = {},
-): Promise<{ outcome: ProcessQueueOutcome; code?: string }> {
+): Promise<ProcessQueueResult> {
   const nowFn = deps.now ?? (() => Date.now());
   const now = nowFn();
   if (!env.DB) return { outcome: "skipped_mode", code: "db_missing" };
@@ -308,11 +358,37 @@ export async function processWorkplaceQueueMessage(
   const existingReceipt = await readReviewReceipt(db, row.userId, row.id);
   if (existingReceipt) return { outcome: "already_done" };
 
-  // Hybrid: if spoken task is still fresh (< 45s) and local runner heartbeat is online, defer to local runner.
-  if (mode === "hybrid" && row.kind === "speaking" && row.attempts === 0) {
+  // A live lease belongs to another executor (normally the local runner).
+  // Do not steal it; re-deliver the message when the lease is due to expire so
+  // a crashed runner is recovered without waiting for the daily sweep.
+  if (row.state === "running" && row.leaseUntil != null && Number(row.leaseUntil) > now) {
+    return { outcome: "retry_later", retryAfterMs: Number(row.leaseUntil) - now + QUEUE_RETRY_FLOOR_MS };
+  }
+
+  // A local-runner failure leaves a 5-minute backoff (failReviewTask default).
+  // The cloud executor can take over immediately: the lease is already dead,
+  // and fence+1 keeps the handoff atomic. This is what removes the user-visible
+  // "后台暂时繁忙" multi-minute stall after a runner validation error.
+  const claimedLocally = (row.claimedBy != null && row.claimedBy !== CLOUD_EXECUTOR_ID)
+    || (row.claimedClientRunId != null && row.claimedClientRunId !== CLOUD_EXECUTOR_ID);
+  const runnerFailure = row.state === "retry_wait"
+    && Number(row.attempts) >= 1
+    && claimedLocally
+    && Boolean(row.lastError);
+  if (!runnerFailure && (row.state === "queued" || row.state === "retry_wait") && Number(row.nextAt) > now) {
+    return {
+      outcome: "retry_later",
+      retryAfterMs: Number(row.nextAt) - now + QUEUE_RETRY_FLOOR_MS,
+    };
+  }
+
+  // Hybrid: if spoken task is still fresh and local runner heartbeat is online,
+  // defer to the local runner for its acoustic analysis. A task the runner
+  // already failed is never deferred again — that is the cloud fallback.
+  if (!runnerFailure && mode === "hybrid" && row.kind === "speaking" && row.attempts === 0) {
     const hb = await readServiceHeartbeat(db);
     if (heartbeatOnline(hb, now) && now - row.createdAt < HYBRID_SPOKEN_WAIT_MS) {
-      return { outcome: "deferred_to_local" };
+      return { outcome: "deferred_to_local", retryAfterMs: HYBRID_SPOKEN_WAIT_MS };
     }
   }
 
@@ -322,8 +398,13 @@ export async function processWorkplaceQueueMessage(
     now,
     clientRunId: CLOUD_EXECUTOR_ID,
     contextKind: "workplace",
+    claimRunnerFailure: runnerFailure,
   });
-  if (!claimed) return { outcome: "claim_skipped" };
+  if (!claimed) {
+    // Another delivery won the race; look again shortly rather than dropping
+    // the message. The minute sweep remains the final safety net.
+    return { outcome: "retry_later", retryAfterMs: 5_000 };
+  }
 
   const startedAt = nowFn();
   const isSpeaking = claimed.kind === "speaking";
@@ -331,10 +412,13 @@ export async function processWorkplaceQueueMessage(
   const day = utcDay(startedAt);
   let costReserved = false;
 
-  const fail = async (code: string, retryable: boolean, nextAt?: number): Promise<{ outcome: ProcessQueueOutcome; code: string }> => {
+  const fail = async (code: string, retryable: boolean, nextAt?: number): Promise<ProcessQueueResult> => {
     if (costReserved) {
       try { await refundCost(db as unknown as CostLedgerDb, claimed.userId, day, costMicro, nowFn()); } catch { /* best-effort refund */ }
     }
+    const retryAt = retryable
+      ? (nextAt ?? nowFn() + Math.min(300_000, 15_000 * (2 ** Math.max(0, claimed.attempts - 1))))
+      : undefined;
     try {
       await failReviewTask(db, claimed.userId, {
         taskId: claimed.id,
@@ -342,12 +426,16 @@ export async function processWorkplaceQueueMessage(
         claimedBy: CLOUD_EXECUTOR_ID,
         code,
         retryable,
-        nextAt: retryable ? (nextAt ?? nowFn() + Math.min(300_000, 15_000 * (2 ** Math.max(0, claimed.attempts - 1)))) : undefined,
+        nextAt: retryAt,
         now: nowFn(),
       });
     } catch { /* lease may have been superseded */ }
     logReviewFailed(claimed.id, code, retryable);
-    return { outcome: retryable ? "failed_retryable" : "blocked", code };
+    return {
+      outcome: retryable ? "failed_retryable" : "blocked",
+      code,
+      ...(retryAt !== undefined ? { retryAfterMs: retryAt - nowFn() } : {}),
+    };
   };
 
   try {
@@ -493,10 +581,16 @@ export async function processWorkplaceQueueMessage(
     return { outcome: result.duplicate ? "duplicate" : "completed" };
   } catch (err) {
     if (err instanceof CloudExecutorError) {
+      if (err.code === "model_provider_arrears") await recordProviderArrears(db, nowFn());
       return await fail(err.code, err.retryable);
     }
     return await fail("cloud_executor_error", true);
   }
+}
+
+function retryDelaySeconds(ms: number | undefined): number {
+  const bounded = Math.min(QUEUE_RETRY_CEILING_MS, Math.max(QUEUE_RETRY_FLOOR_MS, Number(ms ?? 15_000)));
+  return Math.max(1, Math.round(bounded / 1000));
 }
 
 export async function processWorkplaceQueueBatch(
@@ -508,10 +602,11 @@ export async function processWorkplaceQueueBatch(
   for (const msg of batch.messages) {
     const res = await processWorkplaceQueueMessage(env, msg.body, deps);
     if (res.outcome === "deferred_to_local" && mode === "hybrid") {
-      // Retry after 45s if local runner hasn't picked it up; otherwise ack.
-      msg.retry({ delaySeconds: 45 });
+      msg.retry({ delaySeconds: retryDelaySeconds(res.retryAfterMs) });
+    } else if (res.outcome === "retry_later") {
+      msg.retry({ delaySeconds: retryDelaySeconds(res.retryAfterMs) });
     } else if (res.outcome === "failed_retryable") {
-      msg.retry({ delaySeconds: 15 });
+      msg.retry({ delaySeconds: retryDelaySeconds(res.retryAfterMs) });
     } else {
       msg.ack();
     }
