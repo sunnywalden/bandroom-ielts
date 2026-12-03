@@ -127,6 +127,9 @@ const mockFetch = async (url, init = {}) => {
     statePuts.push(body);
     return response(200, { revision: (body.revision ?? 3) + 1, workplace: body.workplace });
   }
+  if (u.startsWith('/api/workplace/recording')) {
+    return response(200, { id: '82e1c56f-bbfd-43e0-8788-063055175766' });
+  }
   if (u === '/api/workplace/attempt') {
     if (customAttemptResponse) return customAttemptResponse();
     attemptBodies.push(JSON.parse(init.body));
@@ -753,4 +756,66 @@ test('V3 G2/G3: Consent v2 disclosure + DSR export/delete controls + non-PII sup
   assert.ok(text().includes('报告问题'), 'error alert offers support diagnostics disclosure');
   assert.ok(text().includes('"requestId":"wp-'), 'support disclosure includes opaque wp-* requestId');
   assert.ok(!text().includes('email') && !text().includes('service_unavailable'), 'support block omits PII and raw codes');
+});
+
+test('PracticeView: explicit 结束录音 & 结束录音并上传 buttons end 30s recording early and enable submission', async () => {
+  localStorage.setItem('bandroom-mic-device', 'default');
+  const prevMR = globalThis.MediaRecorder;
+  const prevMD = navigator.mediaDevices;
+  const prevCreateObj = URL.createObjectURL;
+  const prevRevokeObj = URL.revokeObjectURL;
+  const prevSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...args) => prevSetTimeout(fn, ms >= 1000 && ms <= 3000 ? 25 : ms, ...args);
+  URL.createObjectURL = () => 'blob:wp-early-stop';
+  URL.revokeObjectURL = () => {};
+  const makeTrack = () => Object.assign(new dom.window.EventTarget(), { stop() {} });
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      getUserMedia: async () => { const t = makeTrack(); return { getTracks: () => [t] }; },
+      enumerateDevices: async () => [],
+    },
+  });
+  class MockRecorder {
+    static isTypeSupported(t) { return t === 'audio/webm;codecs=opus'; }
+    state = 'inactive';
+    mimeType = 'audio/webm;codecs=opus';
+    pause() { this.state = 'paused'; }
+    resume() { this.state = 'recording'; }
+    start() { this.state = 'recording'; }
+    stop() {
+      if (this.state === 'inactive') return;
+      this.state = 'inactive';
+      queueMicrotask(() => {
+        this.ondataavailable?.({ data: new Blob(['wp-audio'], { type: this.mimeType }) });
+        this.onstop?.();
+      });
+    }
+  }
+  globalThis.MediaRecorder = MockRecorder;
+  try {
+    await mount('/workplace/s/standup-backend/practice');
+    await click(document.querySelector('[aria-label="开始录音"]'));
+    await act(async () => { await sleep(140); });
+    await flush();
+    assert.ok(button('结束录音'), 'SessionRecorder shows explicit 结束录音 button');
+    assert.ok(button('暂停录音'), 'SessionRecorder keeps 暂停录音 alongside 结束录音');
+    const bottomStopBtn = button('结束录音并上传');
+    assert.ok(bottomStopBtn && !bottomStopBtn.disabled, 'bottom CTA switches to clickable 结束录音并上传 while recording');
+
+    await click(button('结束录音'));
+    await flush();
+    assert.ok(text().includes('录音已就绪 ✓'), 'clip uploads immediately after early stop');
+    const submitBtn = button(/提交录音并获取反馈/);
+    assert.ok(submitBtn && !submitBtn.disabled, 'submit button unlocks right after early stop upload');
+    await click(submitBtn);
+    assert.equal(attemptBodies.length, 1);
+    assert.equal(attemptBodies[0].recordingId, '82e1c56f-bbfd-43e0-8788-063055175766');
+  } finally {
+    globalThis.setTimeout = prevSetTimeout;
+    globalThis.MediaRecorder = prevMR;
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: prevMD });
+    URL.createObjectURL = prevCreateObj;
+    URL.revokeObjectURL = prevRevokeObj;
+  }
 });

@@ -628,7 +628,7 @@ export default function SessionRecorder({ limit, clip, disabled, practice = true
           : mode === "waiting" ? "正在请求麦克风"
             : take ? "已录好，可试听"
               : clip ? "重新录制本次草稿" : (heading ?? "录下你的回答");
-  const subtitle = mode === "recording" ? `${clock(duration)} / ${clock(limit)} · 点击停止`
+  const subtitle = mode === "recording" ? `${clock(duration)} / ${clock(limit)} · 说完可点「结束录音」`
     : mode === "paused" ? `暂停中 · 已计 ${clock(duration)}`
       : checkOpen ? "先确认麦克风，再开始计时"
         : `最多 ${clock(limit)} · 手动开始`;
@@ -665,10 +665,11 @@ export default function SessionRecorder({ limit, clip, disabled, practice = true
     {mode === "recording" && warning && <p className="sp-timer-warn" role="status" aria-live="polite">{warning}</p>}
     {stopArmed && <p className="sp-note" role="status">再按一次空格或回车确认停止；点击停止按钮可直接结束。</p>}
     {wakeHelp && mode === "recording" && <p className="sp-note">请保持屏幕常亮，避免息屏中断录音。</p>}
-    {practice && !pauseSupported && canStop && <p className="sp-note">此浏览器不支持录音暂停；可以停止后重录。</p>}
-    {practice && pauseSupported && canStop && <div className="sp-rec-actions">
-      <button type="button" className="secondary" disabled={disabled && !canStop} onClick={togglePause}>{paused ? "继续录音" : "暂停录音"}</button>
-      {paused && <span className="sp-note">暂停时间不计入录音时长。</span>}
+    {practice && !pauseSupported && canStop && <p className="sp-note">此浏览器不支持录音暂停；可直接点「结束录音」完成并试听。</p>}
+    {!confirmCancel && canStop && <div className="sp-rec-actions">
+      <button type="button" className="primary" onClick={() => stopNow(false)}>结束录音</button>
+      {practice && pauseSupported && <button type="button" className="secondary" disabled={disabled && !canStop} onClick={togglePause}>{paused ? "继续录音" : "暂停录音"}</button>}
+      {paused && <span className="sp-note">暂停时间不计入录音时长，可直接点「结束录音」完成。</span>}
     </div>}
     {confirmCancel && <div className="sp-confirm" role="alertdialog" aria-label="确认放弃录音">
       <p>放弃本次录音？已录内容不会保存。</p>

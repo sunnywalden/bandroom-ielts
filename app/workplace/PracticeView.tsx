@@ -420,28 +420,34 @@ export default function PracticeView({
 
         {reviewStatusLine && task.kind !== 'clarify-mcq' && <p className="wait-sub" role="status">{reviewStatusLine}</p>}
         {error && <p className="note" role="alert">提示：{error}</p>}
-        {!meetingFinished && stepWaitingNext === null && (
-          <div className="btnrow">
-            <button
-              className="btn"
-              disabled={busy || pending || uploading || micMode === 'recording' || customBlocked || (task.kind === 'written-artifact' || task.kind === 'clarify-mcq' ? !response.trim() : !recordingId)}
-              onClick={() => void onSubmit()}
-            >
-              {pending
-                ? '评审中…'
-                : busy
-                  ? '提交中…'
-                  : task.kind === 'clarify-mcq'
-                    ? '提交选择并获取讲解 →'
-                    : task.kind === 'written-artifact'
-                      ? (firstDraft ? '提交二稿并对比变化 →' : '提交并获取反馈 →')
-                      : (task.kind === 'meeting' || task.kind === 'conversation') && !stepMode
-                        ? '提交本回合并继续会议 →'
-                        : '提交录音并获取反馈 →'}
-            </button>
-            <button className="btn ghost" onClick={onBackScenario}>返回场景</button>
-          </div>
-        )}
+        {!meetingFinished && stepWaitingNext === null && (() => {
+          const isSpoken = task.kind !== 'written-artifact' && task.kind !== 'clarify-mcq';
+          const canEndNow = isSpoken && micMode === 'recording';
+          return (
+            <div className="btnrow">
+              <button
+                className="btn"
+                disabled={busy || pending || uploading || customBlocked || (isSpoken ? (micMode === 'waiting' || micMode === 'stopping' || (!canEndNow && !recordingId)) : !response.trim())}
+                onClick={() => (canEndNow ? stopRequestRef.current?.() : void onSubmit())}
+              >
+                {pending
+                  ? '评审中…'
+                  : busy
+                    ? '提交中…'
+                    : canEndNow
+                      ? '结束录音并上传'
+                      : task.kind === 'clarify-mcq'
+                        ? '提交选择并获取讲解 →'
+                        : task.kind === 'written-artifact'
+                          ? (firstDraft ? '提交二稿并对比变化 →' : '提交并获取反馈 →')
+                          : (task.kind === 'meeting' || task.kind === 'conversation') && !stepMode
+                            ? '提交本回合并继续会议 →'
+                            : '提交录音并获取反馈 →'}
+              </button>
+              <button className="btn ghost" onClick={onBackScenario}>返回场景</button>
+            </div>
+          );
+        })()}
       </div>
     </>
   );

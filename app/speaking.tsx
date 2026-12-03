@@ -338,8 +338,9 @@ function Recorder({limit,clip,disabled,stopRequestRef,onClip,onActive,heading}:{
       disabled={mode==="waiting" || mode==="stopping" || (disabled && mode!=="recording")} aria-label={mode==="recording"?"停止录音":"开始录音"}
       onClick={() => mode === "recording" ? stopRequestRef.current?.() : void record()}>
       {mode === "recording" ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg> : <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="8.5" y="2.5" width="7" height="13" rx="3.5"/><path d="M5.5 11v1.5a6.5 6.5 0 0 0 13 0V11M12 19v3m-3 0h6"/></svg>}
-    </button><div><strong>{mode==="stopping"?"正在整理录音":mode==="recording"?"正在录音":mode==="waiting"?"正在请求麦克风":clip?"重新录制本次草稿":(heading??"录下你的回答")}</strong><small>{mode==="recording" ? `${clock(duration)} / ${clock(limit)} · 点击停止` : `最多 ${clock(limit)} · 手动开始`}</small></div>
+    </button><div><strong>{mode==="stopping"?"正在整理录音":mode==="recording"?"正在录音":mode==="waiting"?"正在请求麦克风":clip?"重新录制本次草稿":(heading??"录下你的回答")}</strong><small>{mode==="recording" ? `${clock(duration)} / ${clock(limit)} · 说完可点「结束录音」` : `最多 ${clock(limit)} · 手动开始`}</small></div>
     <LiveLevel level={level} live={mode==="recording"}/></div>
+    {mode === "recording" && <div className="sp-rec-actions"><button type="button" className="primary" onClick={() => stopRequestRef.current?.()}>结束录音</button></div>}
     {url && <div className="sp-play"><audio controls src={url} aria-label="试听本次录音"/><a href={url} download={clip?.type.includes("mp4")?"speaking.m4a":clip?.type.includes("ogg")?"speaking.ogg":clip?.type.includes("wav")?"speaking.wav":"speaking.webm"}>下载本次录音</a></div>}
     {notice && <p role="status" className="sp-message">{notice}</p>}
   </div>;
