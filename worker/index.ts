@@ -4,6 +4,13 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { runRetention } from "../lib/retention";
 import { aggregateTenantMetrics } from "@/lib/metrics";
 import { cloudExecutorMode, processWorkplaceQueueBatch, type QueueTaskMessage } from "../lib/executor/cloud-review";
+import { handlePlacementProbe, isPlacementProbeRequest } from "../lib/placement-probe";
+import {
+  type AtomicD1,
+  type DrillSettleQueueMessage,
+  isDrillSettleQueueMessage,
+  processDrillSettleQueueMessages,
+} from "../lib/pronunciation-async-settle";
 import { handleDrillWebSocket, isDrillWebSocketRequest } from "../lib/pronunciation-ws";
 import { findDueWorkplaceTasks, type ReviewTaskDb } from "../lib/review-tasks";
 
@@ -27,6 +34,12 @@ const worker = {
           return preview.invoke(connectorId, actionName, args);
         },
       };
+    }
+    if (isPlacementProbeRequest(request)) {
+      // Plan D zero-Azure-cost egress/RTT probe (authenticated via drill-ws-auth).
+      return runWithConnectorBinding(binding, () =>
+        handlePlacementProbe(request, env as unknown as Record<string, unknown>, r => handler.fetch(r, env, ctx)),
+      );
     }
     if (isDrillWebSocketRequest(request)) {
       // Plan B WebSocket upgrade: authenticated via a replayed handshake against
@@ -87,8 +100,25 @@ const worker = {
     }
   },
 
-  async queue(batch: MessageBatch<QueueTaskMessage>, env: Cloudflare.Env, _ctx: ExecutionContext) {
-    await processWorkplaceQueueBatch(batch, env);
+  async queue(batch: MessageBatch<QueueTaskMessage | DrillSettleQueueMessage>, env: Cloudflare.Env, _ctx: ExecutionContext) {
+    const drillMessages: Message<DrillSettleQueueMessage>[] = [];
+    const workplaceMessages: Message<QueueTaskMessage>[] = [];
+    for (const msg of batch.messages) {
+      if (isDrillSettleQueueMessage(msg.body)) {
+        drillMessages.push(msg as Message<DrillSettleQueueMessage>);
+      } else {
+        workplaceMessages.push(msg as Message<QueueTaskMessage>);
+      }
+    }
+    if (drillMessages.length > 0 && env.DB) {
+      await processDrillSettleQueueMessages(drillMessages, { d1: env.DB as unknown as AtomicD1 });
+    }
+    if (workplaceMessages.length > 0) {
+      await processWorkplaceQueueBatch(
+        { ...batch, messages: workplaceMessages } as MessageBatch<QueueTaskMessage>,
+        env,
+      );
+    }
   },
 };
 

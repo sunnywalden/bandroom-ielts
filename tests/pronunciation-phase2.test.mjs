@@ -714,3 +714,299 @@ test("18. WebSocket: client closing mid-stream refunds the reservation (no charg
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM drill_assessments WHERE user_id=?").get(userId).n, 0);
   } finally { globalThis.fetch = origFetch; fake.restore(); delete globalThis.__p2Db; }
 });
+
+// ---- Plan A (async D1 waitUntil + idempotent settle + REVIEW_QUEUE), Plan B (profile A/B), Plan D (placement probe) ----
+const asyncSettle = await import("../lib/pronunciation-async-settle.ts");
+const probeMod = await import("../lib/placement-probe.ts");
+
+test("19. Plan A: WS registers waitUntil before send, reports persistMs=0, and settles D1 asynchronously", async () => {
+  const { sql, d1, db } = makeEnv();
+  const userId = "learner-ws-async";
+  await setupStreamUser(sql, db, userId);
+  globalThis.__p2Db = db;
+  const fake = installFakeWs();
+  const origFetch = globalThis.fetch;
+  try {
+    let releaseBatch;
+    const batchHold = new Promise(r => (releaseBatch = r));
+    const origBatch = d1.batch.bind(d1);
+    let batchCalled = false;
+    d1.batch = async stmts => {
+      batchCalled = true;
+      await batchHold;
+      return origBatch(stmts);
+    };
+
+    globalThis.fetch = async (_u, init) => {
+      await new Response(init.body).arrayBuffer();
+      return new Response(JSON.stringify(REST_FLAT_PAYLOAD), { status: 200 });
+    };
+
+    const events = [];
+    const ctxPromises = [];
+    await wsMod.handleDrillWebSocket(
+      new Request(`https://x.test/api/pronunciation/drill-ws?account=${userId}&kind=diagnostic&item=diag-1`, { headers: { Upgrade: "websocket" } }),
+      VALID_AZURE_ENV,
+      { waitUntil: p => { events.push("waitUntil"); ctxPromises.push(p); } },
+      async () => Response.json({ userId }),
+    );
+    const worker = fake.pairs[0][1];
+    const origSend = worker.send.bind(worker);
+    worker.send = m => { events.push("ws.send"); origSend(m); };
+
+    const speech = makeValidWav(4.0).slice(44);
+    for (let off = 0; off < speech.byteLength; off += 6400) {
+      worker.emit("message", speech.slice(off, off + 6400).buffer);
+    }
+    worker.emit("message", "end");
+
+    // Wait for WS frame to be sent while D1 batch is still held!
+    await new Promise(r => setTimeout(r, 40));
+    assert.equal(worker.sent.length, 1);
+    const frame = JSON.parse(worker.sent[0]);
+    assert.equal(frame.status, 200);
+    assert.equal(frame.body.timings.persistMs, 0);
+    assert.equal(frame.body.timings.persistAsync, 1);
+    assert.ok(frame.body.assessmentId);
+    // Two waitUntil calls: outer WS run + inner async persist; both registered before ws.send.
+    assert.equal(events[0], "waitUntil");
+    assert.equal(events[1], "waitUntil");
+    assert.equal(events[2], "ws.send");
+    assert.equal(batchCalled, true);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM drill_assessments WHERE user_id=?").get(userId).n, 0);
+
+    // Release D1 batch and flush background promises.
+    releaseBatch();
+    await Promise.all(ctxPromises);
+
+    const row = sql.prepare("SELECT id, audio_ms, settled_at FROM drill_assessments WHERE user_id=?").get(userId);
+    assert.equal(row.id, frame.body.assessmentId);
+    assert.equal(row.audio_ms, 4000);
+    assert.ok(Number(row.settled_at) > 0);
+    const usage = sql.prepare("SELECT drill_calls, drill_audio_ms FROM user_usage_daily WHERE user_id=?").get(userId);
+    assert.equal(usage.drill_calls, 1);
+    assert.equal(usage.drill_audio_ms, 4000);
+  } finally { globalThis.fetch = origFetch; fake.restore(); delete globalThis.__p2Db; }
+});
+
+test("20. Plan A: persistAndSettleDrillAtomically is strictly idempotent on duplicate delivery", async () => {
+  const { sql, d1, db } = makeEnv();
+  const userId = "learner-idempotent";
+  await setupStreamUser(sql, db, userId);
+  const now = Date.UTC(2026, 11, 3, 14, 0, 0);
+  const day = costLedger.utcDay(now);
+  sql.prepare("INSERT INTO user_usage_daily (user_id, utc_day, submissions, audio_bytes, model_calls, drill_calls, drill_audio_ms, updated_at) VALUES (?,?,0,0,0,1,15000,?)").run(userId, day, now);
+  await costLedger.reserveCost(d1, userId, day, 15 * 2600, assess.GLOBAL_DAILY_CAP_MICRO_CNY, now);
+
+  const parsed = azure.parseAzureAssessmentResponse(REST_FLAT_PAYLOAD);
+  const payload = {
+    assessmentId: "11111111-1111-4111-8111-111111111111",
+    userId,
+    utcDay: day,
+    sourceKind: "diagnostic",
+    itemId: "diag-1",
+    targetKey: "TH:S",
+    reservedMs: 15000,
+    actualAudioMs: 10000,
+    reservedCostMicroCny: 15 * 2600,
+    actualCostMicroCny: 10 * 2600,
+    createdAt: now,
+    result: parsed,
+  };
+
+  const r1 = await asyncSettle.persistAndSettleDrillAtomically(d1, db, payload, now + 50);
+  assert.equal(r1.alreadySettled, false);
+  assert.equal(sql.prepare("SELECT drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, day).drill_audio_ms, 10000);
+  assert.equal((await costLedger.getLedger(d1, userId, day)).spentMicroCny, 26000);
+
+  // Second replay (e.g. duplicate REVIEW_QUEUE delivery) must be a strict no-op.
+  const r2 = await asyncSettle.persistAndSettleDrillAtomically(d1, db, payload, now + 100);
+  assert.equal(r2.alreadySettled, true);
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM drill_assessments WHERE user_id=?").get(userId).n, 1);
+  assert.equal(sql.prepare("SELECT drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, day).drill_audio_ms, 10000);
+  assert.equal((await costLedger.getLedger(d1, userId, day)).spentMicroCny, 26000);
+});
+
+test("21. Plan A fault injection: transient D1 error falls back to REVIEW_QUEUE; consumer retries then settles", async () => {
+  const { sql, d1, db } = makeEnv();
+  const userId = "learner-queue-fallback";
+  await setupStreamUser(sql, db, userId);
+  const now = Date.UTC(2026, 11, 3, 14, 10, 0);
+  const day = costLedger.utcDay(now);
+  sql.prepare("INSERT INTO user_usage_daily (user_id, utc_day, submissions, audio_bytes, model_calls, drill_calls, drill_audio_ms, updated_at) VALUES (?,?,0,0,0,1,15000,?)").run(userId, day, now);
+  await costLedger.reserveCost(d1, userId, day, 15 * 2600, assess.GLOBAL_DAILY_CAP_MICRO_CNY, now);
+
+  const origBatch = d1.batch.bind(d1);
+  let failCount = 2; // Fail once in waitUntil, once in queue consumer, succeed on 3rd attempt.
+  d1.batch = async stmts => {
+    if (failCount > 0) {
+      failCount -= 1;
+      throw new Error("D1_ERROR: SQLITE_BUSY");
+    }
+    return origBatch(stmts);
+  };
+
+  const sent = [];
+  const ctxPromises = [];
+  const payload = {
+    assessmentId: "22222222-2222-4222-8222-222222222222",
+    userId,
+    utcDay: day,
+    sourceKind: "diagnostic",
+    itemId: "diag-1",
+    targetKey: "TH:S",
+    reservedMs: 15000,
+    actualAudioMs: 10000,
+    reservedCostMicroCny: 15 * 2600,
+    actualCostMicroCny: 10 * 2600,
+    createdAt: now,
+    result: azure.parseAzureAssessmentResponse(REST_FLAT_PAYLOAD),
+  };
+
+  asyncSettle.scheduleAsyncDrillPersist(
+    { waitUntil: p => ctxPromises.push(p) },
+    { d1, db, reviewQueue: { send: async m => sent.push(m) }, now: () => now },
+    payload,
+  );
+  await Promise.all(ctxPromises);
+
+  // D1 rolled back (still 15000 reserved), message enqueued to REVIEW_QUEUE.
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM drill_assessments WHERE user_id=?").get(userId).n, 0);
+  assert.equal(sql.prepare("SELECT drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, day).drill_audio_ms, 15000);
+  assert.equal(sent.length, 1);
+  assert.equal(asyncSettle.isDrillSettleQueueMessage(sent[0]), true);
+
+  // First queue delivery hits D1 error -> retry with 30s delay, no ack.
+  let retryOpts = null;
+  let acks = 0;
+  const q1 = await asyncSettle.processDrillSettleQueueMessages(
+    [{ body: sent[0], ack: () => { acks += 1; }, retry: opts => { retryOpts = opts; } }],
+    { d1, db, now: () => now + 30_000 },
+  );
+  assert.equal(q1.retried, 1);
+  assert.equal(acks, 0);
+  assert.deepEqual(retryOpts, { delaySeconds: 30 });
+
+  // Second queue delivery succeeds -> acked & ledger settled.
+  const q2 = await asyncSettle.processDrillSettleQueueMessages(
+    [{ body: sent[0], ack: () => { acks += 1; }, retry: () => {} }],
+    { d1, db, now: () => now + 60_000 },
+  );
+  assert.equal(q2.acked, 1);
+  assert.equal(acks, 1);
+  assert.equal(sql.prepare("SELECT drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, day).drill_audio_ms, 10000);
+  assert.equal((await costLedger.getLedger(d1, userId, day)).spentMicroCny, 26000);
+  assert.equal((await costLedger.getLedger(d1, userId, day)).paused, false);
+});
+
+test("22. Plan A boundary: UTC midnight crossing refunds reservation day, never next day", async () => {
+  const { sql, d1, db } = makeEnv();
+  const userId = "learner-midnight";
+  await setupStreamUser(sql, db, userId);
+  const reserveAt = Date.UTC(2026, 11, 3, 23, 59, 58);
+  const settleAt = Date.UTC(2026, 11, 4, 0, 0, 2);
+  sql.prepare("INSERT INTO user_usage_daily (user_id, utc_day, submissions, audio_bytes, model_calls, drill_calls, drill_audio_ms, updated_at) VALUES (?,?,0,0,0,1,15000,?)").run(userId, "2026-12-03", reserveAt);
+  sql.prepare("INSERT INTO user_usage_daily (user_id, utc_day, submissions, audio_bytes, model_calls, drill_calls, drill_audio_ms, updated_at) VALUES (?,?,0,0,0,2,20000,?)").run(userId, "2026-12-04", settleAt);
+
+  await asyncSettle.persistAndSettleDrillAtomically(
+    d1,
+    db,
+    {
+      assessmentId: "33333333-3333-4333-8333-333333333333",
+      userId,
+      utcDay: "2026-12-03",
+      sourceKind: "diagnostic",
+      itemId: "diag-1",
+      targetKey: "TH:S",
+      reservedMs: 15000,
+      actualAudioMs: 10000,
+      reservedCostMicroCny: 15 * 2600,
+      actualCostMicroCny: 10 * 2600,
+      createdAt: reserveAt,
+      result: azure.parseAzureAssessmentResponse(REST_FLAT_PAYLOAD),
+    },
+    settleAt,
+  );
+
+  assert.equal(sql.prepare("SELECT drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, "2026-12-03").drill_audio_ms, 10000);
+  assert.equal(sql.prepare("SELECT drill_audio_ms FROM user_usage_daily WHERE user_id=? AND utc_day=?").get(userId, "2026-12-04").drill_audio_ms, 20000);
+});
+
+test("23. Plan B: Azure assessment A/B profiles encode expected header fields and flow through WS", async () => {
+  const decode = h => JSON.parse(Buffer.from(h, "base64").toString("utf8"));
+  assert.equal(azure.resolveAzureAssessmentProfile("bogus"), "default");
+  assert.equal(azure.resolveAzureAssessmentProfile("lean_phoneme"), "lean_phoneme");
+  assert.equal(decode(azure.buildPronunciationAssessmentHeader("hi", "default")).EnableProsodyAssessment, true);
+  assert.equal(decode(azure.buildPronunciationAssessmentHeader("hi", "no_prosody")).EnableProsodyAssessment, false);
+  assert.equal(decode(azure.buildPronunciationAssessmentHeader("hi", "lean_phoneme")).NBestPhonemeCount, 1);
+  const wordOnly = decode(azure.buildPronunciationAssessmentHeader("hi", "word_only"));
+  assert.equal(wordOnly.Granularity, "Word");
+  assert.equal(wordOnly.NBestPhonemeCount, undefined);
+
+  const { sql, db } = makeEnv();
+  const userId = "learner-ws-profile";
+  await setupStreamUser(sql, db, userId);
+  globalThis.__p2Db = db;
+  const fake = installFakeWs();
+  const origFetch = globalThis.fetch;
+  try {
+    let capturedHeader = null;
+    globalThis.fetch = async (_u, init) => {
+      capturedHeader = init.headers["Pronunciation-Assessment"];
+      await new Response(init.body).arrayBuffer();
+      return new Response(JSON.stringify(REST_FLAT_PAYLOAD), { status: 200 });
+    };
+    const ctxPromises = [];
+    await wsMod.handleDrillWebSocket(
+      new Request(`https://x.test/api/pronunciation/drill-ws?account=${userId}&kind=diagnostic&item=diag-1&profile=lean_phoneme`, { headers: { Upgrade: "websocket" } }),
+      VALID_AZURE_ENV,
+      { waitUntil: p => ctxPromises.push(p) },
+      async () => Response.json({ userId }),
+    );
+    const worker = fake.pairs[0][1];
+    worker.emit("message", makeValidWav(1.0).slice(44).buffer);
+    worker.emit("message", "end");
+    await Promise.all(ctxPromises);
+    const frame = JSON.parse(worker.sent.at(-1));
+    assert.equal(frame.status, 200);
+    assert.equal(frame.body.assessmentProfile, "lean_phoneme");
+    assert.equal(decode(capturedHeader).EnableProsodyAssessment, false);
+    assert.equal(decode(capturedHeader).NBestPhonemeCount, 1);
+  } finally { globalThis.fetch = origFetch; fake.restore(); delete globalThis.__p2Db; }
+});
+
+test("24. Plan D: Placement probe enforces auth, sends zero secrets, and reports ingress/egress colo + RTT", async () => {
+  assert.equal(probeMod.isPlacementProbeRequest(new Request("https://x.test/api/pronunciation/placement-probe")), true);
+  assert.equal(probeMod.isPlacementProbeRequest(new Request("https://x.test/api/pronunciation/placement-probe", { method: "POST" })), false);
+
+  const denied = await probeMod.handlePlacementProbe(
+    new Request("https://x.test/api/pronunciation/placement-probe?account=u1"),
+    VALID_AZURE_ENV,
+    async () => Response.json({ error: "sign_in_required" }, { status: 401 }),
+  );
+  assert.equal(denied.status, 401);
+
+  const { d1 } = makeEnv();
+  const req = new Request("https://x.test/api/pronunciation/placement-probe?account=u1");
+  req.cf = { colo: "IAD" };
+  let leakedKey = false;
+  const res = await probeMod.handlePlacementProbe(
+    req,
+    { ...VALID_AZURE_ENV, DB: d1 },
+    async () => Response.json({ userId: "u1" }),
+    async (url, init) => {
+      if (JSON.stringify(init?.headers ?? {}).includes("test-key")) leakedKey = true;
+      if (String(url).includes("cdn-cgi/trace")) return new Response("fl=1\ncolo=SEA\nloc=US\n", { status: 200 });
+      return new Response(null, { status: 401 });
+    },
+  );
+  assert.equal(res.status, 200);
+  assert.equal(leakedKey, false);
+  const body = await res.json();
+  assert.equal(body.ingressColo, "IAD");
+  assert.equal(body.egressColo, "SEA");
+  assert.equal(body.placementDiverged, true);
+  assert.equal(body.azureRegion, "westus2");
+  assert.equal(typeof body.azureRttMs, "number");
+  assert.equal(typeof body.d1PingMs, "number");
+});

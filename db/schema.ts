@@ -572,6 +572,7 @@ export const drillAssessments = sqliteTable("drill_assessments", {
   audioMs: integer("audio_ms").notNull().default(0),
   costMicroCny: integer("cost_micro_cny").notNull().default(0),
   createdAt: integer("created_at").notNull(),
+  settledAt: integer("settled_at"),
 }, table => [
   index("drill_assessments_user_target").on(table.userId, table.targetKey, table.createdAt),
 ]);
