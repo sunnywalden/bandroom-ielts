@@ -668,7 +668,7 @@ export function WorkplaceInner({
   const reviewStatusLine = (() => {
     if (!reviewStatus) return '';
     if (reviewStatus.executor === 'none') return '评审服务未配置，录音已为你保留。';
-    if (reviewStatus.providerArrears) return '评审模型额度不足，录音已保留；充值后重新提交即可。';
+    if (reviewStatus.providerArrears) return '评审模型账户欠费，录音已保留；结清账单后重新提交即可。';
     if (!reviewStatus.online) return '评审服务离线，录音已保留；服务恢复后会自动处理。';
     const eta = reviewStatus.etaSeconds;
     const etaText = eta === null ? '预计时间待定' : eta <= 60 ? '预计 1 分钟内' : `预计约 ${Math.ceil(eta / 60)} 分钟`;
