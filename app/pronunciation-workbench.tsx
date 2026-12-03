@@ -2,9 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { requestJSON } from './request-json';
+import { openDrillSocket, supportsWebSocket, type DrillSocket } from './pronunciation-ws-client';
 import { referenceAudioFor } from './pronunciation-reference';
 import {
+  createStreamingResampler,
   encodeWav16kMono,
+  floatToPcm16Bytes,
+  supportsRequestStreams,
   evaluateAudioQuality,
   extractF0VisualContour,
   type AudioQualityResult,
@@ -266,12 +270,26 @@ export default function PronunciationWorkbench({
   const [aiNotice, setAiNotice] = useState('');
   const [consentPrompt, setConsentPrompt] = useState<typeof DRILL_AZURE_CONSENT_DISCLOSURE | null>(null);
   const [consentBusy, setConsentBusy] = useState(false);
+  // Plan B: stream-while-recording (release -> result latency).
+  const [streamSupported, setStreamSupported] = useState(false);
+  const [streamAssess, setStreamAssess] = useState(true);
+  const [releaseToResultMs, setReleaseToResultMs] = useState<number | null>(null);
+  const streamCtlRef = useRef<ReadableStreamDefaultController<Uint8Array> | null>(null);
+  const wsRef = useRef<DrillSocket | null>(null);
+  const [wsSupported, setWsSupported] = useState(false);
+  const streamFetchRef = useRef<Promise<Response> | null>(null);
+  const resamplerRef = useRef<((block: Float32Array) => Float32Array) | null>(null);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Float32Array[]>([]);
   const lastWavRef = useRef<Uint8Array | null>(null);
   const refAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    setStreamSupported(supportsRequestStreams() || supportsWebSocket());
+    setWsSupported(supportsWebSocket());
+  }, []);
 
   async function loadTargets() {
     setLoading(true);
@@ -438,20 +456,81 @@ export default function PronunciationWorkbench({
     setTrialStartedAt(Date.now());
   }
 
-  async function startRecording() {
+  function openAssessStream(itemId: string) {
+    if (wsSupported) {
+      const sock = openDrillSocket({ account, sourceKind: prosodySourceKind, itemId });
+      wsRef.current = sock;
+      streamCtlRef.current = null;
+      setAiBusy(true);
+      setAiNotice('');
+      setAiResult(null);
+      setReleaseToResultMs(null);
+      setConsentPrompt(null);
+      streamFetchRef.current = sock.result;
+      return;
+    }
+    let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+    });
+    streamCtlRef.current = controller;
+    setAiBusy(true);
+    setAiNotice('');
+    setAiResult(null);
+    setReleaseToResultMs(null);
+    setConsentPrompt(null);
+    streamFetchRef.current = fetch('/api/pronunciation/drill-stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'audio/L16; rate=16000; channels=1',
+        'X-Bandroom-Account': account,
+        'X-Bandroom-Source-Kind': prosodySourceKind,
+        'X-Bandroom-Item-Id': itemId,
+      },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    // Surface early rejections (e.g. consent) without unhandled-promise noise.
+    streamFetchRef.current.catch(() => {});
+  }
+
+  async function startRecording(itemId?: string) {
     if (recording) return;
     setQuality(null);
     setContour(null);
     setDrillSaveMsg('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const ctx = new AudioContext();
+      const streaming = Boolean(itemId && streamAssess && (streamSupported || wsSupported));
+      // Ask for a 16 kHz graph when streaming so blocks need no resampling.
+      let ctx: AudioContext;
+      try {
+        ctx = streaming ? new AudioContext({ sampleRate: 16_000 }) : new AudioContext();
+      } catch {
+        ctx = new AudioContext();
+      }
       const source = ctx.createMediaStreamSource(stream);
-      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      // 2048 frames @16 kHz ~= 128 ms per streamed chunk.
+      const processor = ctx.createScriptProcessor(streaming ? 2048 : 4096, 1, 1);
       chunksRef.current = [];
+      resamplerRef.current = streaming ? createStreamingResampler(ctx.sampleRate) : null;
+      if (streaming && itemId) openAssessStream(itemId);
       processor.onaudioprocess = event => {
         const channel = event.inputBuffer.getChannelData(0);
         chunksRef.current.push(new Float32Array(channel));
+        const ctl = streamCtlRef.current;
+        const resample = resamplerRef.current;
+        if (wsRef.current && resample) {
+          wsRef.current.send(floatToPcm16Bytes(resample(channel)));
+        } else if (ctl && resample) {
+          try {
+            ctl.enqueue(floatToPcm16Bytes(resample(channel)));
+          } catch {
+            streamCtlRef.current = null;
+          }
+        }
       };
       source.connect(processor);
       processor.connect(ctx.destination);
@@ -474,6 +553,23 @@ export default function PronunciationWorkbench({
   async function stopRecording() {
     if (!recording) return;
     setRecording(false);
+    const releaseAt = performance.now();
+    const ctl = streamCtlRef.current;
+    streamCtlRef.current = null;
+    resamplerRef.current = null;
+    if (wsRef.current) {
+      wsRef.current.end();
+      wsRef.current = null;
+    }
+    if (ctl) {
+      try {
+        ctl.close();
+      } catch {
+        // already errored/closed
+      }
+    }
+    const pendingStream = streamFetchRef.current;
+    streamFetchRef.current = null;
     const sampleRate = audioCtxRef.current?.sampleRate ?? 48_000;
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
@@ -503,15 +599,51 @@ export default function PronunciationWorkbench({
     setConsentPrompt(null);
     if (!q.ok) {
       lastWavRef.current = null;
+      if (pendingStream) void finishStreamAssessment(pendingStream, releaseAt, true);
       return;
     }
 
     lastWavRef.current = wavBytes;
+    if (pendingStream) void finishStreamAssessment(pendingStream, releaseAt);
     const f0 = extractF0VisualContour(pcm16k, 16_000);
     setContour(f0);
     if (localAudioUrl) URL.revokeObjectURL(localAudioUrl);
     const blob = new Blob([wavBytes.slice()], { type: 'audio/wav' });
     setLocalAudioUrl(URL.createObjectURL(blob));
+  }
+
+  async function handleAssessResponse(response: Response): Promise<boolean> {
+    const data = (await response.json().catch(() => null)) as {
+      result?: AzureAssessmentResult;
+      seededTargets?: string[];
+      error?: string;
+      message?: string;
+      consentDisclosure?: typeof DRILL_AZURE_CONSENT_DISCLOSURE;
+    } | null;
+    if (response.ok && data?.result) {
+      setAiResult({ result: data.result, seededTargets: data.seededTargets ?? [] });
+      void loadTargets();
+      return true;
+    }
+    if (response.status === 403 && data?.error === 'consent_required' && data.consentDisclosure) {
+      setConsentPrompt(data.consentDisclosure);
+    } else {
+      setAiNotice(data?.message ?? '云端精准评测暂不可用，已保持本地回听与语调曲线对比模式。');
+    }
+    return false;
+  }
+
+  async function finishStreamAssessment(pending: Promise<Response>, releaseAt: number, quiet = false) {
+    try {
+      const response = await pending;
+      const ok = await handleAssessResponse(response);
+      if (ok) setReleaseToResultMs(Math.round(performance.now() - releaseAt));
+      if (quiet && !ok) setAiNotice('');
+    } catch {
+      setAiNotice('边录边传未能连接云端评测，可点击下方按钮整段重新评测。');
+    } finally {
+      setAiBusy(false);
+    }
   }
 
   async function runAiAssessment(itemId: string) {
@@ -531,21 +663,7 @@ export default function PronunciationWorkbench({
         },
         body: wav.slice(),
       });
-      const data = (await response.json().catch(() => null)) as {
-        result?: AzureAssessmentResult;
-        seededTargets?: string[];
-        error?: string;
-        message?: string;
-        consentDisclosure?: typeof DRILL_AZURE_CONSENT_DISCLOSURE;
-      } | null;
-      if (response.ok && data?.result) {
-        setAiResult({ result: data.result, seededTargets: data.seededTargets ?? [] });
-        void loadTargets();
-      } else if (response.status === 403 && data?.error === 'consent_required' && data.consentDisclosure) {
-        setConsentPrompt(data.consentDisclosure);
-      } else {
-        setAiNotice(data?.message ?? '云端精准评测暂不可用，已保持本地回听与语调曲线对比模式。');
-      }
+      await handleAssessResponse(response);
     } catch {
       setAiNotice('网络异常，未能连接云端评测，已保持本地对照模式。');
     } finally {
@@ -1080,7 +1198,7 @@ export default function PronunciationWorkbench({
 
           <div className="pw-actions">
             {!recording ? (
-              <button type="button" className="primary" onClick={() => void startRecording()}>
+              <button type="button" className="primary" onClick={() => void startRecording(currentItemId)}>
                 开始 16kHz 跟读录音（≤15秒）
               </button>
             ) : (
@@ -1088,7 +1206,22 @@ export default function PronunciationWorkbench({
                 停止录音并绘制语调轮廓
               </button>
             )}
+            {streamSupported && (
+              <label className="pw-disclosure">
+                <input
+                  type="checkbox"
+                  checked={streamAssess}
+                  disabled={recording}
+                  onChange={event => setStreamAssess(event.target.checked)}
+                />{' '}
+                边录边评（松手即出分，需已授权云端评测）
+              </label>
+            )}
           </div>
+          {releaseToResultMs !== null && (
+            <p className="pw-disclosure">松手后 {(releaseToResultMs / 1000).toFixed(2)} 秒出分（边录边传）。</p>
+          )}
+          {aiBusy && recording && <p className="pw-disclosure">正在边录边传至云端评测…</p>}
 
           {quality && !quality.ok && (
             <p role="alert" className="pc-error">

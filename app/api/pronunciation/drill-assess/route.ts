@@ -25,6 +25,7 @@ const ALLOWED_SOURCE_KINDS = new Set<AssessSourceKind>(["catalog", "diagnostic",
  * responds (Zero-Storage Default).
  */
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   if (crossOrigin(request)) return json({ error: "invalid_origin" }, 403);
   const auth = await requireUserScope({ write: true });
   if (auth instanceof Response) return auth;
@@ -56,6 +57,7 @@ export async function POST(request: Request) {
       sourceKind,
       itemId,
       wavBytes,
+      startedAt,
       env: env as unknown as Record<string, unknown>,
     },
   );
@@ -77,7 +79,9 @@ export async function POST(request: Request) {
     return res;
   }
 
-  return json({
+  const t = outcome.timings ?? {};
+  const colo = (request as unknown as { cf?: { colo?: string } }).cf?.colo ?? null;
+  const res = json({
     account: userId,
     assessmentId: outcome.assessmentId,
     referenceText: outcome.referenceText,
@@ -86,5 +90,11 @@ export async function POST(request: Request) {
     costMicroCny: outcome.costMicroCny,
     result: outcome.result,
     seededTargets: outcome.seededTargets,
+    timings: { ...t, colo },
   });
+  res.headers.set(
+    "Server-Timing",
+    `pre;dur=${t.preAzureMs ?? 0}, azure_ttfb;dur=${t.azureTtfbMs ?? 0}, azure;dur=${t.azureTotalMs ?? 0}, total;dur=${t.serverTotalMs ?? 0}`,
+  );
+  return res;
 }

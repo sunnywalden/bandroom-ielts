@@ -24,7 +24,7 @@ import {
   DRILL_AZURE_CONSENT_VERSION,
   assertPurposeConsent,
 } from "./consent";
-import { QuotaError, checkDrillQuota, rateLimit } from "./quota";
+import { QuotaError, checkDrillQuota, refundDrillQuota, rateLimit } from "./quota";
 import { cnyToMicroCny, refundCost, reserveCost, utcDay } from "./cost-ledger";
 import {
   AzureAssessmentError,
@@ -47,7 +47,7 @@ import { computePriorityScore, type TargetStage } from "./pronunciation-targets"
 export type AssessSourceKind = "catalog" | "diagnostic" | "drill";
 
 export const GLOBAL_DAILY_CAP_MICRO_CNY = cnyToMicroCny(20.0);
-const DRILL_RATE_LIMIT_PER_MIN = 10;
+export const DRILL_RATE_LIMIT_PER_MIN = 10;
 const DRILL_RATE_WINDOW_MS = 60_000;
 
 export interface DrillAssessInput {
@@ -58,6 +58,7 @@ export interface DrillAssessInput {
   env: Record<string, unknown>;
   now?: number;
   fetchImpl?: typeof fetch;
+  startedAt?: number;
 }
 
 export type DrillAssessOutcome =
@@ -71,6 +72,7 @@ export type DrillAssessOutcome =
       costMicroCny: number;
       result: AzureAssessmentResult;
       seededTargets: string[];
+      timings?: Record<string, number>;
     }
   | {
       ok: false;
@@ -82,7 +84,7 @@ export type DrillAssessOutcome =
       retryAfter?: number;
     };
 
-type AssessDb = DrizzleD1Database<typeof schema> & {
+export type AssessDb = DrizzleD1Database<typeof schema> & {
   $client: Parameters<typeof checkDrillQuota>[0];
 };
 
@@ -128,18 +130,16 @@ export async function resolveReferenceText(
   return null;
 }
 
-export async function runDrillAssessment(
+/** Gates 2-3: entitlement + incremental consent. Returns a failure outcome or null. */
+export async function gateDrillAccess(
   db: AssessDb,
-  input: DrillAssessInput,
-): Promise<DrillAssessOutcome> {
-  const now = input.now ?? Date.now();
-  const d1 = db.$client;
-
+  input: { userId: string },
+): Promise<Extract<DrillAssessOutcome, { ok: false }> | null> {
   // Gate 2: Per-tenant entitlement (Default Deny).
   const entitled = await hasEntitlement(db, input.userId, "pronunciation_drill_api");
   if (!entitled) {
     return {
-      ok: false,
+      ok: false as const,
       status: 403,
       error: "feature_not_entitled",
       message: "当前账号尚未开通 AI 同步发音评测权限，已保留本地回听与语调曲线对比。",
@@ -168,29 +168,30 @@ export async function runDrillAssessment(
     throw error;
   }
 
-  // Gate 4a: WAV format, duration (0.3s - 15s), size (<= 500KB), non-silence.
-  const wavCheck = validateWav16kMono(input.wavBytes);
-  if (!wavCheck.ok || !wavCheck.durationMs) {
-    return {
-      ok: false,
-      status: 400,
-      error: wavCheck.error ?? "invalid_wav",
-      message:
-        wavCheck.error === "audio_near_silence"
-          ? "未检测到清晰人声，请靠近麦克风重试（本次未扣除配额）。"
-          : "音频格式或时长不符合要求（需 16kHz 单声道 WAV，0.3–15 秒，≤500KB）。",
-    };
-  }
+  return null;
+}
 
+export type DrillTargetGate =
+  | { ok: true; resolved: { referenceText: string; targetKey: string }; azureConfig: ReturnType<typeof resolveAzureConfig> }
+  | { ok: false; outcome: Extract<DrillAssessOutcome, { ok: false }> };
+
+/** Gates 4b-5a: server-side reference text, Azure config, circuit breaker, burst rate limit. */
+export async function gateDrillTarget(
+  db: AssessDb,
+  input: { userId: string; sourceKind: AssessSourceKind; itemId: string; env: Record<string, unknown> },
+  now: number,
+): Promise<DrillTargetGate> {
+  const d1 = db.$client;
+  const fail = (outcome: Extract<DrillAssessOutcome, { ok: false }>): DrillTargetGate => ({ ok: false, outcome });
   // Gate 4b: Server-side ReferenceText lookup (no client-supplied free text).
   const resolved = await resolveReferenceText(db, input.userId, input.sourceKind, input.itemId);
   if (!resolved) {
-    return {
+    return fail({
       ok: false,
       status: 400,
       error: "unknown_assessment_item",
       message: "未找到对应的练习句目，请刷新后重试。",
-    };
+    });
   }
 
   // Preflight Azure config & circuit breaker BEFORE reserving quota/cost.
@@ -200,17 +201,17 @@ export async function runDrillAssessment(
   } catch (error) {
     const code = error instanceof AzureAssessmentError ? error.code : "azure_unavailable";
     const msg = error instanceof Error ? error.message : "评测服务暂不可用。";
-    return { ok: false, status: 503, error: code, message: msg, degradedMode: "self_listen_only" };
+    return fail({ ok: false, status: 503, error: code, message: msg, degradedMode: "self_listen_only" });
   }
 
   if (await isAzureCircuitOpen(d1, now)) {
-    return {
+    return fail({
       ok: false,
       status: 503,
       error: "azure_circuit_open",
       message: "云端评测服务短暂繁忙，已自动切换为本地回听与语调曲线对比。",
       degradedMode: "self_listen_only",
-    };
+    });
   }
 
   // Gate 5a: Short-window burst rate limit.
@@ -222,83 +223,29 @@ export async function runDrillAssessment(
     now,
   );
   if (!allowed) {
-    return {
+    return fail({
       ok: false,
       status: 429,
       error: "rate_limited",
       message: "操作过于频繁，请稍候 1 分钟后再试。",
       degradedMode: "self_listen_only",
       retryAfter: 60,
-    };
+    });
   }
 
-  // Gate 5b: Drill-specific daily quota (isolated from user_cost_ledger.paused).
-  try {
-    await checkDrillQuota(d1, input.userId, wavCheck.durationMs, now);
-  } catch (error) {
-    if (error instanceof QuotaError) {
-      return {
-        ok: false,
-        status: 429,
-        error: error.code,
-        message: error.message,
-        degradedMode: "self_listen_only",
-        retryAfter: error.retryAfter,
-      };
-    }
-    throw error;
-  }
+  return { ok: true, resolved, azureConfig };
+}
 
-  // Gate 5c: Reserve micro-CNY cost against global daily cap (refunded on any failure).
-  const day = utcDay(now);
-  const costMicroCny = computeAzureMicroCny(wavCheck.durationMs);
-  const reserved = await reserveCost(
-    d1,
-    input.userId,
-    day,
-    costMicroCny,
-    GLOBAL_DAILY_CAP_MICRO_CNY,
-    now,
-  );
-  if (!reserved.reserved) {
-    return {
-      ok: false,
-      status: 429,
-      error: "daily_cost_cap_reached",
-      message: "今日账号总模型预算已达上限，已切换为本地回听与语调曲线对比。",
-      degradedMode: "self_listen_only",
-    };
-  }
-
-  // Execute Azure call; refund cost and record circuit failure on any error.
-  let result: AzureAssessmentResult;
-  try {
-    result = await callAzurePronunciationAssessment(
-      azureConfig,
-      resolved.referenceText,
-      input.wavBytes,
-      input.fetchImpl,
-    );
-    await recordAzureCircuitSuccess(d1, now);
-  } catch (error) {
-    await refundCost(d1, input.userId, day, costMicroCny, now);
-    const errCode = error instanceof AzureAssessmentError ? error.code : "azure_unknown_error";
-    const retryable = error instanceof AzureAssessmentError ? error.retryable : true;
-    if (retryable) {
-      await recordAzureCircuitFailure(d1, errCode, now);
-    }
-    return {
-      ok: false,
-      status: 503,
-      error: errCode,
-      message:
-        error instanceof Error
-          ? error.message
-          : "云端发音评测暂时不可用，本次未扣费，已切换为本地对照模式。",
-      degradedMode: "self_listen_only",
-    };
-  }
-
+/** Persist a successful assessment and seed/advance pronunciation targets. */
+export async function persistDrillSuccess(
+  db: AssessDb,
+  input: { userId: string; sourceKind: AssessSourceKind; itemId: string },
+  resolved: { referenceText: string; targetKey: string },
+  result: AzureAssessmentResult,
+  audioMs: number,
+  costMicroCny: number,
+  now: number,
+): Promise<{ assessmentId: string; seededTargets: string[] }> {
   // Persist structured assessment (Zero-Storage Default: WAV bytes are never stored).
   const assessmentId = crypto.randomUUID();
   await db
@@ -320,7 +267,7 @@ export async function runDrillAssessment(
         pronScore: result.pronScore,
         words: result.words,
       },
-      audioMs: wavCheck.durationMs,
+      audioMs: audioMs,
       costMicroCny,
       createdAt: now,
     })
@@ -418,6 +365,114 @@ export async function runDrillAssessment(
     }
   }
 
+  return { assessmentId, seededTargets };
+}
+
+export async function runDrillAssessment(
+  db: AssessDb,
+  input: DrillAssessInput,
+): Promise<DrillAssessOutcome> {
+  const now = input.now ?? Date.now();
+  const d1 = db.$client;
+
+  const accessFail = await gateDrillAccess(db, input);
+  if (accessFail) return accessFail;
+
+  // Gate 4a: WAV format, duration (0.3s - 15s), size (<= 500KB), non-silence.
+  const wavCheck = validateWav16kMono(input.wavBytes);
+  if (!wavCheck.ok || !wavCheck.durationMs) {
+    return {
+      ok: false,
+      status: 400,
+      error: wavCheck.error ?? "invalid_wav",
+      message:
+        wavCheck.error === "audio_near_silence"
+          ? "未检测到清晰人声，请靠近麦克风重试（本次未扣除配额）。"
+          : "音频格式或时长不符合要求（需 16kHz 单声道 WAV，0.3–15 秒，≤500KB）。",
+    };
+  }
+
+  const target = await gateDrillTarget(db, input, now);
+  if (!target.ok) return target.outcome;
+  const { resolved, azureConfig } = target;
+
+  // Gate 5b: Drill-specific daily quota (isolated from user_cost_ledger.paused).
+  try {
+    await checkDrillQuota(d1, input.userId, wavCheck.durationMs, now);
+  } catch (error) {
+    if (error instanceof QuotaError) {
+      return {
+        ok: false,
+        status: 429,
+        error: error.code,
+        message: error.message,
+        degradedMode: "self_listen_only",
+        retryAfter: error.retryAfter,
+      };
+    }
+    throw error;
+  }
+
+  // Gate 5c: Reserve micro-CNY cost against global daily cap (refunded on any failure).
+  const day = utcDay(now);
+  const costMicroCny = computeAzureMicroCny(wavCheck.durationMs);
+  const reserved = await reserveCost(
+    d1,
+    input.userId,
+    day,
+    costMicroCny,
+    GLOBAL_DAILY_CAP_MICRO_CNY,
+    now,
+  );
+  if (!reserved.reserved) {
+    return {
+      ok: false,
+      status: 429,
+      error: "daily_cost_cap_reached",
+      message: "今日账号总模型预算已达上限，已切换为本地回听与语调曲线对比。",
+      degradedMode: "self_listen_only",
+    };
+  }
+
+  // Execute Azure call; refund cost and record circuit failure on any error.
+  let result: AzureAssessmentResult;
+  const tStart = (input as { startedAt?: number }).startedAt ?? Date.now();
+  const tAzure0 = Date.now();
+  const trace: { ttfbMs?: number; bodyMs?: number } = {};
+  try {
+    result = await callAzurePronunciationAssessment(
+      azureConfig,
+      resolved.referenceText,
+      input.wavBytes,
+      input.fetchImpl,
+      trace,
+    );
+    await recordAzureCircuitSuccess(d1, now);
+  } catch (error) {
+    await refundCost(d1, input.userId, day, costMicroCny, now);
+    await refundDrillQuota(d1, input.userId, wavCheck.durationMs, now);
+    const errCode = error instanceof AzureAssessmentError ? error.code : "azure_unknown_error";
+    const retryable = error instanceof AzureAssessmentError ? error.retryable : true;
+    if (retryable) {
+      await recordAzureCircuitFailure(d1, errCode, now);
+    }
+    return {
+      ok: false,
+      status: 503,
+      error: errCode,
+      message:
+        error instanceof Error
+          ? error.message
+          : "云端发音评测暂时不可用，本次未扣费，已切换为本地对照模式。",
+      degradedMode: "self_listen_only",
+    };
+  }
+
+  const tAzure1 = Date.now();
+  const { assessmentId, seededTargets } = await persistDrillSuccess(
+    db, input, resolved, result, wavCheck.durationMs, costMicroCny, now,
+  );
+
   return {
     ok: true,
     status: 200,
@@ -428,5 +483,13 @@ export async function runDrillAssessment(
     costMicroCny,
     result,
     seededTargets,
+    timings: {
+      preAzureMs: tAzure0 - tStart,
+      azureTotalMs: tAzure1 - tAzure0,
+      azureTtfbMs: trace.ttfbMs ?? -1,
+      azureBodyMs: trace.bodyMs ?? -1,
+      persistMs: Date.now() - tAzure1,
+      serverTotalMs: Date.now() - tStart,
+    },
   };
 }

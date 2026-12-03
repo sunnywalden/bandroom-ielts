@@ -4,6 +4,7 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { runRetention } from "../lib/retention";
 import { aggregateTenantMetrics } from "@/lib/metrics";
 import { cloudExecutorMode, processWorkplaceQueueBatch, type QueueTaskMessage } from "../lib/executor/cloud-review";
+import { handleDrillWebSocket, isDrillWebSocketRequest } from "../lib/pronunciation-ws";
 import { findDueWorkplaceTasks, type ReviewTaskDb } from "../lib/review-tasks";
 
 const worker = {
@@ -26,6 +27,13 @@ const worker = {
           return preview.invoke(connectorId, actionName, args);
         },
       };
+    }
+    if (isDrillWebSocketRequest(request)) {
+      // Plan B WebSocket upgrade: authenticated via a replayed handshake against
+      // /api/pronunciation/drill-ws-auth (requireUserScope + Origin + account).
+      return runWithConnectorBinding(binding, () =>
+        handleDrillWebSocket(request, env as unknown as Record<string, unknown>, ctx, r => handler.fetch(r, env, ctx)),
+      );
     }
     return runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
   },

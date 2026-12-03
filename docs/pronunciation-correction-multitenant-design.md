@@ -144,7 +144,8 @@
 
 2. **Phase 2（1–2 周，同步精准纠音闭环）**
    - **交付**：`POST /api/pronunciation/drill-assess`（五重门禁 + Azure Standard S0 REST 直连 + 断路器 + 失败退款）、增量同意弹窗（`pronunciation-drill-azure`）、60 秒诊断朗读、音素/韵律交互跟读工作台。
-   - **验收**：10 秒 WAV 评测 P95 ≤ 2.5s；增量同意不影响 `v2` 老用户测试通过；纠音配额超限不触发 `user_cost_ledger.paused` 测试通过；WAV 畸形包/静音拦截与失败退款测试通过。
+   - **验收**：**主门禁（2026-12-03 修订，Henry 确认）：10 秒跟读「松手 → 浏览器收到结果」（WebSocket 边录边传，`/api/pronunciation/drill-ws`）P50 ≤ 2.5s 且 P95 ≤ 3.6s**。整段 WAV 上传墙钟（`POST /api/pronunciation/drill-assess`）以及 `fetch` 流式请求体（`/api/pronunciation/drill-stream`）仅作回归指标，不再作为门禁。其余不变：增量同意不影响 `v2` 老用户；纠音配额超限不触发 `user_cost_ledger.paused`；WAV 畸形包/静音拦截与失败退款（流式：全程静音不调用 Azure、不扣配额；配额/成本按 15 秒上限预扣、结束按实际时长结算，Azure 失败全额退回）。
+   - **QA 验收记录（America/Los_Angeles，2026-12-03）**：`bandroom-qa` Worker 版本 `5bb60aef-846a-42e8-b03f-675bfd1fe4d4`（约 06:07 Pacific）。WebSocket 10 次 10 秒跟读全部 200、pronScore 96.1：松手→结果 p50 = 2377 ms、p95 = 3565 ms、min = 2302 ms、max = 3565 ms，对照主门禁通过。Worker 分块到达证明：首包 115–154 ms、末包 10023–10077 ms（100 块 / 320000 字节）。全程静音流返回 400 `audio_near_silence`（松手后 72 ms，未扣配额）；整段畸形 WAV 走 `/api/pronunciation/drill-assess` 返回 400 `invalid_wav_header`。费用账本 `paused = 0`；失败路径（含静音）不计入纠音次数，成功路径按实际时长结算。
 
 3. **Phase 3（2–4 周，语境迁移与 P5 开源底座）**
    - **交付**：将 `pronunciation_targets` 注入 `workplace_scenarios` 与雅思 Drills 提示词，实现靶向造句与 `transfer → mastered` 复发率验证；离线基于 `speechocean762`（CC BY 4.0）评估 CTC-GOP / HMamba，推进 P5 干净许可替换与 V3 门禁重跑。
