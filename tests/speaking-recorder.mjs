@@ -339,3 +339,28 @@ test("microphone status is announced and the button exposes its state",async()=>
   assert.equal(document.querySelector('[aria-label="停止录音"]').getAttribute("aria-pressed"),"true");
   assert.match(document.querySelector(".sp-sr").textContent,/录音开始/);
 });
+
+test("explicit 结束录音 button stops recording early without waiting for the timer (recording and paused)",async()=>{
+  localStorage.setItem("bandroom-mic-device","default");
+  await mount({limit:30});await beginRecording();
+  const endBtn=button("结束录音");
+  assert.ok(endBtn,"explicit 结束录音 button rendered even without pause support");
+  await press(endBtn);
+  await flush(40);
+  assert.equal(clips.length,1);
+  assert.equal(clips[0].meta.incomplete,false);
+  assert.equal(document.querySelector('[aria-label="停止录音"]'),null);
+  assert.ok(document.querySelector('audio[aria-label="试听本次录音"]'),"finished clip ready to preview immediately");
+  await unmount();
+
+  globalThis.MediaRecorder=pausableRecorder();
+  await mount({limit:30});await beginRecording();
+  await press(button("暂停录音"));
+  assert.equal(MediaRecorder.last.state,"paused");
+  const endWhilePaused=button("结束录音");
+  assert.ok(endWhilePaused,"结束录音 stays available while paused");
+  await press(endWhilePaused);
+  await flush(40);
+  assert.equal(clips.length,1,"stopping from paused emits complete clip");
+  assert.equal(clips[0].meta.incomplete,false);
+});
