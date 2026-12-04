@@ -137,13 +137,31 @@ function FocusSummary({ entry }: { entry: Record<string, string> }) {
 
 export function WeeklySpeakingCard({ entry }: { entry: Record<string, string> }) {
   const { data, state } = useProgress();
+  const [mountedAt] = useState(() => Date.now());
   const focus = useMemo(() => activeFocus(entry.speakingFocus), [entry.speakingFocus]);
   const latest = data?.points[0];
   const week = useMemo(() => {
     if (!data) return 0;
-    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const cutoff = mountedAt - 7 * 24 * 60 * 60 * 1000;
     return data.points.filter(point => Date.parse(point.createdAt) >= cutoff).length;
-  }, [data]);
+  }, [data, mountedAt]);
+  const totalGraded = data ? data.points.length + data.legacyCount : 0;
+  const hasSpeechRatio = latest?.speechRatio !== null && latest?.speechRatio !== undefined;
+  const hasLongPause = latest?.longPauseRatio !== null && latest?.longPauseRatio !== undefined;
+  const hasSelfListen = latest?.selfListenWords !== null && latest?.selfListenWords !== undefined && latest.selfListenWords > 0;
+  const primaryItems: Array<[string, string]> = [
+    ["窗口内已批改", String(totalGraded)],
+    ...(hasSpeechRatio ? [["语音占比最近值", `${Math.round((latest!.speechRatio as number) * 100)}%`] as [string, string]] : []),
+    ...(week > 0 ? [["本周新评分卡", String(week)] as [string, string]] : []),
+    ...(hasLongPause ? [["长停顿占比最近值", `${Math.round((latest!.longPauseRatio as number) * 100)}%`] as [string, string]] : []),
+    ...(hasSelfListen ? [["建议回听词数", String(latest!.selfListenWords)] as [string, string]] : []),
+  ];
+  const hiddenItems: Array<[string, string]> = [
+    ...(week === 0 ? [["本周新评分卡", "0"] as [string, string]] : []),
+    ...(!hasSpeechRatio ? [["语音占比最近值", "—"] as [string, string]] : []),
+    ...(!hasLongPause ? [["长停顿占比最近值", "—"] as [string, string]] : []),
+    ...(!hasSelfListen ? [["建议回听词数", latest?.selfListenWords === 0 ? "0" : "—"] as [string, string]] : []),
+  ];
   return <section className="card pad sp-weekly" aria-labelledby="sp-weekly-title">
     <div className="sp-top"><span className="eyebrow">This week</span><span className="sp-tag">口语</span></div>
     <h2 id="sp-weekly-title">本周口语证据</h2>
@@ -151,13 +169,18 @@ export function WeeklySpeakingCard({ entry }: { entry: Record<string, string> })
     {state === "failed" && <p className="sp-note">进步数据暂时不可用；练习与批改不受影响。</p>}
     {data && <>
       <dl className="sp-weekly-grid">
-        <div><dt>本周新评分卡</dt><dd>{week}</dd></div>
-        <div><dt>窗口内已批改</dt><dd>{data.points.length + data.legacyCount}</dd></div>
-        <div><dt>语音占比最近值</dt><dd>{latest?.speechRatio === null || latest?.speechRatio === undefined ? "—" : `${Math.round(latest.speechRatio * 100)}%`}</dd></div>
-        <div><dt>长停顿占比最近值</dt><dd>{latest?.longPauseRatio === null || latest?.longPauseRatio === undefined ? "—" : `${Math.round(latest.longPauseRatio * 100)}%`}</dd></div>
-        <div><dt>建议回听词数</dt><dd>{latest?.selfListenWords ?? "—"}</dd></div>
+        {primaryItems.map(([label, val]) => <div key={label}><dt>{label}</dt><dd>{val}</dd></div>)}
       </dl>
-      <p className="sp-note">最近值与样本量只来自已返回的评分卡；“—”表示暂无校准证据。建议回听词数是提示性计数。</p>
+      {hiddenItems.length > 0 && (
+        <details className="sp-weekly-more">
+          <summary>查看其余 {hiddenItems.length} 项待校准指标与口径说明</summary>
+          <dl className="sp-weekly-grid" style={{ marginTop: 10 }}>
+            {hiddenItems.map(([label, val]) => <div key={label}><dt>{label}</dt><dd>{val}</dd></div>)}
+          </dl>
+          <p className="sp-note">最近值与样本量只来自已返回的评分卡；“—”表示暂无校准证据。建议回听词数是提示性计数。</p>
+        </details>
+      )}
+      {hiddenItems.length === 0 && <p className="sp-note">最近值与样本量只来自已返回的评分卡；“—”表示暂无校准证据。建议回听词数是提示性计数。</p>}
       {focus ? <p className="sp-weekly-focus"><span>当前焦点</span>{focus.text_zh}</p> : <p className="sp-note">还没有固定练习焦点。</p>}
     </>}
   </section>;

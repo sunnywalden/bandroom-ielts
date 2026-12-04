@@ -80,6 +80,7 @@
 | [05-devops-rehearsal-ielts.md](05-devops-rehearsal-ielts.md) | P1 DevOps/AI 包、会前排练、每用户雅思目标 |
 | [06-ui-ux.md](06-ui-ux.md) | P1/P2 信息架构、移动端、文案与错误态 |
 | [07-access-privacy-observability.md](07-access-privacy-observability.md) | P2 大陆访问、同意 v2、可观测与测试矩阵 |
+| [08-dual-track-ux-upgrade.md](08-dual-track-ux-upgrade.md) | P1/P2 双轨统一壳层、并列首页与前端架构评审闭环方案（PR 1–3） |
 | [USER-NEEDS.md](USER-NEEDS.md) | 职场轨道的使用者、要完成的事、Must/Should/Could |
 | [BACKLOG.md](BACKLOG.md) | P0/P1/P2 任务单：验收、模块、依赖、估算 |
 | [VERIFICATION.md](VERIFICATION.md) | 13 项验证清单 |
