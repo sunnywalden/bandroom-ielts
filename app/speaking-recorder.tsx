@@ -14,6 +14,7 @@
 // cancels, focus returns to the microphone button after stop/cancel.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import "./speaking.css";
+import { setBandroomRecordingActive } from "../components/NavigationGuard";
 
 export type MicMode = "idle" | "waiting" | "recording" | "stopping";
 export type TakeMeta = {
@@ -151,6 +152,11 @@ export default function SessionRecorder({ limit, clip, disabled, practice = true
   useEffect(() => { onActiveRef.current = onActive; }, [onActive]);
   useEffect(() => { onDiscardRef.current = onDiscard; }, [onDiscard]);
   useEffect(() => { modeRef.current = mode; }, [mode]);
+  useEffect(() => {
+    if (mode !== "recording" && mode !== "paused") return;
+    setBandroomRecordingActive(true);
+    return () => setBandroomRecordingActive(false);
+  }, [mode]);
   useEffect(() => { deviceRef.current = device; }, [device]);
 
   const activeSeconds = () => {

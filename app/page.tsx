@@ -1,2 +1,5 @@
-import Studio from './studio'
-export default function Home(){return <Studio/>}
+import DualTrackHome from '../components/DualTrackHome';
+
+export default function Home() {
+  return <DualTrackHome />;
+}

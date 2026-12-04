@@ -1,6 +1,8 @@
-.wp{--teal:#0f6b5c;--teal-soft:#e3f0ec;--teal-line:#bfe0d6;--ink:#1a1d23;--ink2:#4a5160;--ink3:#828a99;--line:#e5e3de;--card:#fff;--soft:#f7f6f3;--bronze:#8a5a2b;--bronze-soft:#f3e9dd;
-  max-width:920px;margin:0 auto;padding:28px 22px 80px;color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
-@media(prefers-color-scheme:dark){.wp{--teal:#4fc3ae;--teal-soft:#1b2f2a;--teal-line:#2c4a40;--ink:#e8e6e1;--ink2:#b3b0a8;--ink3:#7d7a73;--line:#2e323b;--card:#1e2127;--soft:#23262e;--bronze:#d3a06a;--bronze-soft:#2e261b}}
+.wp{color-scheme:light;--teal:var(--track-biz,#1b566e);--teal-soft:var(--track-biz-soft,#e2eff4);--teal-line:var(--track-biz-line,#bfd7e2);--ink:var(--ink,#203331);--ink2:var(--ink-2,#4a5b54);--ink3:var(--muted,#65736e);--line:var(--line,#dbe2d9);--card:var(--white,#fffefa);--soft:#f4f6f0;--bronze:#8a5a2b;--bronze-soft:#f3e9dd;
+  max-width:920px;margin:0 auto;padding:28px 22px 80px;color:var(--ink);font:15px/1.65 var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif)}
+.app-shell .wp{max-width:none;margin:0;padding:0}
+.app-shell .wp .wp-topbar{margin-bottom:10px}
+.app-shell .wp .wp-topbar .crumb>a:first-child,.app-shell .wp .wp-nav{display:none}
 .wp h1{font-size:23px;margin:0 0 4px}
 .wp .sub{color:var(--ink3);font-size:13.5px;margin:0 0 20px}
 .wp .crumb{font-size:12.5px;color:var(--ink3);margin-bottom:14px}
@@ -30,7 +32,7 @@
 .wp .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:0 0 16px}
 .wp .label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);font-weight:650;margin:0 0 8px}
 .wp .situation{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media(max-width:680px){.wp .situation{grid-template-columns:1fr}}
+@media(max-width:720px){.wp .situation{grid-template-columns:1fr}}
 .wp .en{font-size:13.5px;color:var(--ink2);background:var(--soft);border-radius:10px;padding:13px;border:1px solid var(--line);font-style:italic}
 .wp .phrase{display:flex;gap:12px;font-size:13.5px;padding:7px 12px;background:var(--soft);border-radius:9px;margin-bottom:7px;flex-wrap:wrap}
 .wp .phrase b{color:var(--teal)}
@@ -278,8 +280,9 @@
 .wp .admin-table{width:100%;border-collapse:collapse;font-size:13px}
 .wp .admin-table th,.wp .admin-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .wp .admin-table th{font-size:11.5px;color:var(--ink3);font-weight:650}
-@media(max-width:680px){
+@media(max-width:720px){
   .wp{padding:16px 12px 92px}
+  .app-shell .wp{padding:0 0 72px}
   .wp .cards,.wp .weekly-grid,.wp .quiz-grid,.wp .path-grid{grid-template-columns:1fr}
   .wp .btn,.wp .rchip,.wp .lchip,.wp .seg-btn,.wp .mcq-opt,.wp .icon-btn{min-height:44px}
   .wp .tts-btn{min-width:44px;min-height:44px;width:44px;height:44px;font-size:15px}

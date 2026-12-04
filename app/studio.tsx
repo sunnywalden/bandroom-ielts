@@ -1,7 +1,9 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {Activity,ArrowLeft,ArrowRight,ArrowUpRight,AudioLines,BookOpen,Check,CheckCheck,ChevronDown,ChevronRight,Clock3,Cloud,CloudOff,Disc3,FileText,Flag,Inbox,Layers3,LayoutDashboard,NotebookPen,RefreshCw,SlidersHorizontal,Target} from 'lucide-react'
+import {Activity,ArrowLeft,ArrowRight,ArrowUpRight,AudioLines,BookOpen,Check,CheckCheck,ChevronDown,ChevronRight,Clock3,Cloud,CloudOff,FileText,Flag,Inbox,Layers3,LayoutDashboard,NotebookPen,RefreshCw,SlidersHorizontal,Target} from 'lucide-react'
 import {FieldArt,Mark} from './art'
+import NavigationGuardModal from '../components/NavigationGuard'
+import TrackSwitcher from '../components/TrackSwitcher'
 import {targets,overallTarget} from './goals'
 import {brief,budgets,dayStamp,english,initial,labels,notes,oldOrder,oldResults,part3,stages,writings,type Entry,type Ledger,type Stage} from './ledger'
 import {getExercises,getLesson,hasLesson,registerExtraLessons,type Lesson} from './curriculum'
@@ -47,9 +49,19 @@ function Emblem({small=false}:{small?:boolean}){return <div className={'emblem '
 function pill(txt:string,active=false){return <span className={'pill '+(active?'live':'')}>{active&&<i/>}{txt}</span>}
 function dayName(s:Ledger){return 'Day '+String(s.day).padStart(2,'0')}
 function Goals({goalMap=targets}:{goalMap?:GoalTargets}){return <div className="target-grid">{Object.entries(goalMap).map(([a,b])=><div key={a}><span>{a}</span><strong>{b.toFixed(1)}</strong></div>)}</div>}
-export default function Studio(){
+const IELTS_TAB_PATHS:Record<Tab,string>={home:'/ielts',lesson:'/ielts/lesson',history:'/ielts/archive',notes:'/ielts/notes',report:'/ielts/report',settings:'/ielts/settings',pronunciation:'/ielts'}
+function ieltsTabFromPath(pathname:string,fallback:Tab):Tab{
+ if(pathname==='/ielts/lesson')return 'lesson'
+ if(pathname==='/ielts/archive')return 'history'
+ if(pathname==='/ielts/notes')return 'notes'
+ if(pathname==='/ielts/report')return 'report'
+ if(pathname==='/ielts/settings')return 'settings'
+ if(pathname==='/ielts')return 'home'
+ return fallback
+}
+export default function Studio({initialTab='home'}:{initialTab?:Tab}={}){
  const [s,setS]=useState<Snapshot>(initial); const live=useRef<Snapshot>(s),rev=useRef(0),busy=useRef(false)
- const [tab,setTab]=useState<Tab>('home'),[sync,setSync]=useState<'load'|'ok'|'write'|'fail'|'conflict'|'auth'>('load'),[error,setError]=useState(''),[pending,setPending]=useState(false)
+ const [tab,setTab]=useState<Tab>(()=>typeof window!=='undefined'?ieltsTabFromPath(window.location.pathname,initialTab):initialTab),[sync,setSync]=useState<'load'|'ok'|'write'|'fail'|'conflict'|'auth'>('load'),[error,setError]=useState(''),[pending,setPending]=useState(false)
  const [account,setAccount]=useState(''),[displayName,setDisplayName]=useState(''),[locked,setLocked]=useState(false),[refreshKey,setRefreshKey]=useState(0)
  const [authReason,setAuthReason]=useState('')
  const [historyDay,setHistoryDay]=useState(11),[feedback,setFeedback]=useState<Feedback[]>([]),[coachError,setCoachError]=useState(false)
@@ -63,7 +75,21 @@ export default function Studio(){
  })
  const [weeklyMinutes,setWeeklyMinutes]=useState<WeeklyMinutesSummary|null>(null)
  const [goalSaving,setGoalSaving]=useState(false),[goalMsg,setGoalMsg]=useState('')
- const navigate=(page:Tab)=>{setTab(page);setCheck(false);setShowPacket(false);if(typeof window!=='undefined')window.scrollTo({top:0,behavior:'instant'})}
+ const navigate=(page:Tab)=>{
+  setTab(page);setCheck(false);setShowPacket(false)
+  if(typeof window!=='undefined'){
+   if(window.location.pathname.startsWith('/ielts')&&page!=='pronunciation'){
+    const nextPath=IELTS_TAB_PATHS[page]
+    if(nextPath&&window.location.pathname!==nextPath)window.history.pushState({ieltsTab:page},'',nextPath)
+   }
+   window.scrollTo({top:0,behavior:'instant'})
+  }
+ }
+ useEffect(()=>{
+  const onPop=()=>{if(typeof window!=='undefined'&&window.location.pathname.startsWith('/ielts'))setTab(ieltsTabFromPath(window.location.pathname,initialTab))}
+  window.addEventListener('popstate',onPop)
+  return ()=>window.removeEventListener('popstate',onPop)
+ },[initialTab])
  const revisionAtRead=useRef<number|null>(null), activeAccount=useRef(''),accessLocked=useRef(false)
  const coachRead=useRef(0),coachBusy=useRef(false)
  // V3 A4: only 401 / an Access redirect means "log in again". A 403 with a
@@ -400,12 +426,13 @@ export default function Studio(){
   {sync!=='load'&&<button className="secondary" onClick={()=>void refresh()}>重新读取进度</button>}</div></section>
  if(!account)return <main>{loginGate}</main>
  const feedbackDay=tab==='history'?historyDay:s.day
- return <FeedbackProvider key={account} day={feedbackDay} entry={s.entries[feedbackDay]||{}} feedback={feedback.filter(f=>f.day===feedbackDay)} links={reviewLinks} tasks={reviewTasks} automation={automation} error={coachError} refresh={()=>void refreshCoach()} account={account} drillTakes={s.entries[feedbackDay]?.speakingDrillTakes} saveDrillTakes={!s.finished&&feedbackDay===s.day?(raw=>save({speakingDrillTakes:raw})):undefined} rechecks={rechecks}>{locked&&<main>{loginGate}</main>}<div className="app-shell" hidden={locked} inert={locked} style={locked?{display:'none'}:undefined}>
- <aside className="side"><button className="brand" onClick={()=>navigate('home')}><Emblem/><span><b>Bandroom</b><small>IELTS STUDY STUDIO</small></span></button>
- <div className="nav-label">WORKSPACE</div><nav>{tabs.map(([id,title,Icon])=><button key={id} aria-current={tab===id||(tab==='lesson'&&id==='home')?'page':undefined} className={'nav-item '+((tab===id||(tab==='lesson'&&id==='home'))?'selected':'')} onClick={()=>navigate(id)}><Icon size={18}/>{title}</button>)}</nav>
- <div className="sidebar-bottom"><div className="sidebar-target"><span>MY PROGRAMME</span><b>IELTS <em>{goalsState.overall.toFixed(1)}</em></b><small>62 课时学习计划</small></div><button className={'nav-item '+(tab==='settings'?'selected':'')} onClick={()=>navigate('settings')}><SlidersHorizontal size={17}/>训练设置</button><div className="profile"><span>{initialsOf(displayName||'Learner')}</span><div><b>{displayName||'学习者'}</b><small>个人学习空间</small></div></div></div>
+ return <FeedbackProvider key={account} day={feedbackDay} entry={s.entries[feedbackDay]||{}} feedback={feedback.filter(f=>f.day===feedbackDay)} links={reviewLinks} tasks={reviewTasks} automation={automation} error={coachError} refresh={()=>void refreshCoach()} account={account} drillTakes={s.entries[feedbackDay]?.speakingDrillTakes} saveDrillTakes={!s.finished&&feedbackDay===s.day?(raw=>save({speakingDrillTakes:raw})):undefined} rechecks={rechecks}>{locked&&<main>{loginGate}</main>}<div className="app-shell" data-testid="app-shell" hidden={locked} inert={locked} style={locked?{display:'none'}:undefined}>
+ <aside className="side"><button className="brand" onClick={()=>navigate('home')}><Emblem/><span><b>Bandroom</b><small>ENGLISH STUDIO</small></span></button>
+ <TrackSwitcher active="ielts"/>
+ <div className="nav-label">IELTS 备考</div><nav>{tabs.map(([id,title,Icon])=><button key={id} aria-current={tab===id||(tab==='lesson'&&id==='home')?'page':undefined} className={'nav-item '+((tab===id||(tab==='lesson'&&id==='home'))?'selected':'')} onClick={()=>navigate(id)}><Icon size={18}/>{title}</button>)}</nav>
+ <div className="sidebar-bottom"><div className="sidebar-target"><span>MY PROGRAMME</span><b>IELTS <em>{goalsState.overall.toFixed(1)}</em></b><small>62 课时学习计划</small></div><button className={'nav-item '+(tab==='settings'?'selected':'')} onClick={()=>navigate('settings')}><SlidersHorizontal size={17}/>训练设置</button><div className="profile" title={displayName||'学习者'}><span>{initialsOf(displayName||'Learner')}</span><div><b>{displayName||'学习者'}</b><small>个人学习空间</small></div></div></div>
  </aside>
- <div className="main-column"><header className="topbar"><span className="crumb"><span>学习工作台</span><ChevronRight size={13}/><b>{tabLabel}</b></span><span className="mobile-brand"><Emblem small/>Bandroom</span>
+ <div className="main-column"><header className="topbar" data-testid="app-topbar"><span className="crumb"><span>Bandroom</span><ChevronRight size={13}/><span>IELTS 备考</span><ChevronRight size={13}/><b>{tabLabel}</b></span><span className="mobile-brand"><Emblem small/>Bandroom</span>
  {(inboxTasks.length>0||pollDegraded)&&<details className="inbox" onToggle={e=>{if(e.currentTarget.open)markInboxSeen()}}>
   <summary aria-label={'批改收件箱，'+inboxTasks.length+' 项待处理'}><Inbox size={15}/><span className="inbox-title">批改</span>{inboxTasks.length>0&&<span className="inbox-count">{inboxTasks.length}</span>}</summary>
   <div className="inbox-panel">
@@ -424,12 +451,13 @@ export default function Studio(){
   </div>
  </details>}
  <button className="sync" onClick={()=>void refresh()} disabled={pending||sync==='load'} title="重新读取进度与教练反馈">{sync==='ok'?<Cloud size={15}/>:<RefreshCw size={14}/>} {statuses[sync]}</button></header>
+ <div className="mobile-track-bar"><TrackSwitcher active="ielts" compact/></div>
  <nav className="mobile-nav">{[...tabs,['settings','设置',SlidersHorizontal] as const].map(([id,title,I])=><button key={id} aria-current={tab===id||(id==='home'&&tab==='lesson')?'page':undefined} className={(tab===id||(id==='home'&&tab==='lesson'))?'selected':''} onClick={()=>navigate(id)}><I size={15}/>{title}</button>)}</nav>
  <main id="main">
  <FeedbackIdentificationStatus/>
  {(sync==='auth'||sync==='fail'||sync==='conflict'||error)&&<div role="status" className="alert"><CloudOff size={17}/><span>{error||(sync==='auth'?'请登录此学习空间，以保存作答。':'暂时无法读取你的云端进度。请在继续练习前重试。')}</span>{sync==='auth'?<a href="/">登录</a>:<button onClick={()=>void refresh()}>重新读取</button>}</div>}
  {coachError&&sync==='ok'&&<div className="alert"><span>反馈同步暂时失败；答案和已有评语仍保留，恢复连接后会自动重试。</span><button onClick={()=>void refreshCoach()}>重试</button></div>}
- {tab!=='lesson'&&<div className="page-intro"><div><div className="eyebrow"><span className="kicker-line"/>{titles[tab][0]}</div><h1>{titles[tab][1]}</h1><p>{titles[tab][2]}</p></div>{tab==='home'&&<div className="edition"><Disc3 size={15}/> PERSONAL EDITION</div>}</div>}
+ {tab!=='lesson'&&<div className="page-intro"><div><div className="eyebrow"><span className="kicker-line"/>{titles[tab][0]}</div><h1>{titles[tab][1]}</h1><p>{titles[tab][2]}</p></div></div>}
  {tab==='home'&&<div className="dashboard"><div className="desk-main"><section className="hero"><div className="hero-top"><span className="hero-tag"><i/>{s.finished?'本课已打卡':'进行中'}</span><span>LESSON {String(s.day).padStart(2,'0')} / 62</span></div><div className="hero-copy"><div className="hero-over">{s.finished?'LESSON COMPLETE':s.day===11?'SPEAKING LAB  /  PART 3':english[stage].toUpperCase()+' LAB'}</div><h2>{s.day===11?'仪表盘上的警示灯':topic.theme}</h2><p>{s.finished?'本课记录已归档。下一课由你开启。':s.day===11?'接续你的轮胎预警经历，练习解释原因与后果。':'从当前小题继续，保留每一次独立作答。'}</p>
  <button className="hero-btn" onClick={()=>s.finished?archive(s.day):navigate('lesson')}>{s.finished?'查看本课记录':stage==='speak'?'继续口语练习':'继续当前练习'}<ArrowRight size={17}/></button></div><FieldArt/><div className="hero-rule"/><div className="hero-foot"><span><Clock3 size={14}/> {s.finished?'已确认打卡':s.day===11&&stage==='speak'?'本题约 40–60 秒':labels[stage]}</span><span><Layers3 size={14}/> Day {s.day} · {english[stage]}</span></div></section>
  {s.finished&&s.day<62&&<section className="card nextbox"><div><div className="eyebrow">NEXT LESSON</div><h3>Day {s.day+1} · {nextReady?'从口语开始':'等待新课包'}</h3><p>{nextReady?'准备好再开始，开启后才会记录新课。':'可请 ChatGPT 教练为下一课添加新材料。'}</p></div>{nextReady&&<button className="primary" onClick={()=>void start()} disabled={pending}>开始 Day {s.day+1}<ArrowRight size={16}/></button>}{!nextReady&&<a className="secondary" target="_blank" rel="noreferrer" href="https://chatgpt.com/c/6adc0a0c-e9a4-83ec-96a3-ddef0fe89edd">打开教练对话<ArrowUpRight size={15}/></a>}</section>}
@@ -471,5 +499,5 @@ export default function Studio(){
    {goalMsg&&<small role="status">{goalMsg}</small>}
   </div>
   <div className="record-list">{[['整体目标','Overall '+goalsState.overall.toFixed(1)],['每课预算','通常 110 分钟，最高 120 分钟'],['新课第一项','口语 · 工作日 15–20 分钟，周末 25–30 分钟'],['课程日期','按北京时间记录首次分配'],['评估周期','每 7 天回顾，每 28 天合评'],['目标节点',goalsState.targetDate||'未设置'],['完成条件','核心练习已提交，并由你最终打卡']].map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div></section><BackupPanel account={account} onRestored={refresh}/></>}
- </main><footer className="footer"><span><Mark/>Bandroom</span><small>PERSONAL IELTS STUDY STUDIO</small></footer></div></div></FeedbackProvider>
+ </main><footer className="footer"><span><Mark/>Bandroom</span><small>ENGLISH STUDIO · IELTS TRACK</small></footer></div><NavigationGuardModal/></div></FeedbackProvider>
 }

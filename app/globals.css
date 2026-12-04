@@ -40,3 +40,81 @@
 .auth-expiry-warn{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:9px 16px;background:#fef6e4;border-bottom:1px solid #ead49b;color:#5b4212;font-size:13px}
 .auth-expiry-link{font-weight:650;color:#255846;text-decoration:underline;white-space:nowrap}
 @media(max-width:445px){.auth-actions .auth-primary,.auth-actions .auth-secondary{width:100%}}
+
+/* V3 PR 1: Unified Dual-Track AppShell, TrackSwitcher & Sidebar Overflow Fixes */
+.brand{text-decoration:none;color:inherit}
+.emblem.is-biz{background:var(--track-biz,#1b566e);color:#dcf3fb}
+.nav-item{text-decoration:none}
+.nav-item.selected.biz-accent{background:var(--track-biz-soft,#e2eff4);color:#144459;box-shadow:inset 3px 0 var(--track-biz,#1b566e)}
+.sidebar-target.is-biz{background:linear-gradient(120deg,#e1eef3,#edf4f7);border-color:var(--track-biz-line,#bfd7e2)}
+.nav-label{margin:22px 0 10px}
+.track-switcher{margin:20px 4px 0;padding:3px;border-radius:10px;background:#e3e9dd;border:1px solid #d3ddd0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.track-switcher.is-compact{margin:0}
+.ts-link{display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 8px;border-radius:7px;font-size:12.5px;font-weight:600;color:#4f6258;text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
+.ts-link:hover{color:var(--ink)}
+.ts-link.active{background:var(--white);color:var(--ink);box-shadow:0 1px 3px rgb(24 52 42 / 12%)}
+.ts-dot{width:6px;height:6px;border-radius:50%;flex:none;display:inline-block}
+.ts-dot.ielts{background:var(--track-ielts,#20584a)}
+.ts-dot.biz{background:var(--track-biz,#1b566e)}
+.profile{min-width:0}
+.profile>span{flex:none}
+.profile>div{min-width:0;flex:1}
+.profile b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mobile-track-bar{display:none;padding:8px 14px;background:var(--side-bg,#f0f3eb);border-bottom:1px solid var(--line)}
+.mobile-nav a{display:flex;align-items:center;gap:8px;text-decoration:none;color:inherit}
+.wp-shell-main{max-width:1180px}
+@media(max-width:720px){
+  .mobile-track-bar{display:block}
+  .mobile-nav a{padding:8px 5px;gap:4px;font-size:11px;border-radius:5px;white-space:nowrap}
+  .mobile-nav a svg{width:14px}
+}
+@media(max-width:445px){
+  .mobile-nav a{flex-direction:column;justify-content:center;gap:3px;min-width:0;min-height:44px;padding:4px 0;font-size:11px}
+  .mobile-nav a svg{width:16px;height:16px}
+}
+
+/* V3 PR 2: Dual-Track Overview Home, 3-Tab TrackSwitcher & Navigation Guard Modal */
+.track-switcher.has-three{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.track-switcher.has-three .ts-link{padding:6px 4px;font-size:12px;gap:4px}
+.dual-home-main{max-width:1240px}
+.dual-hero-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:22px}
+.dual-hero{border-radius:14px;padding:22px 24px 16px;color:#f5f8ee;display:flex;flex-direction:column;min-height:244px;box-shadow:0 8px 24px rgb(20 48 40 / 10%)}
+.dual-hero.ielts{background:linear-gradient(120deg,#183d37 0%,#1f4c43 56%,#2f6153 100%)}
+.dual-hero.biz{background:linear-gradient(120deg,#153546 0%,#1c485c 56%,#286178 100%)}
+.dual-hero-top{display:flex;align-items:center;justify-content:space-between;gap:10px;font:600 10px/1 var(--mono);letter-spacing:1.3px;text-transform:uppercase;color:rgb(235 246 238 / 82%)}
+.hero-tag.biz{background:#235166;border-color:#3c718a;color:#dff3fa}
+.hero-tag.biz i{background:#8ed9f3}
+.dual-hero-body{margin:16px 0 auto}
+.dual-hero h2{font-size:clamp(21px,2vw,26px);line-height:1.3;letter-spacing:-.6px;margin:7px 0 6px;font-weight:680}
+.dual-hero p{color:rgb(236 245 240 / 82%);font-size:13px;line-height:1.65}
+.dual-hero-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px}
+.dual-hero-actions .hero-btn{margin-top:0;text-decoration:none}
+.dual-hero-actions .hero-btn.biz{background:#cdeaf5;color:#123242}
+.dual-hero-actions .hero-btn.biz:hover{background:#def2fa}
+.dual-ghost-btn{display:inline-flex;align-items:center;min-height:38px;padding:8px 13px;border-radius:7px;font-size:12.5px;font-weight:600;text-decoration:none;background:rgb(255 255 255 / 11%);border:1px solid rgb(255 255 255 / 22%);color:#eef7f4}
+.dual-ghost-btn:hover{background:rgb(255 255 255 / 18%)}
+.dual-hero-foot{margin-top:16px;padding-top:11px;border-top:1px solid rgb(255 255 255 / 16%);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:11.5px;color:rgb(232 244 238 / 82%)}
+.dual-lower-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.dual-split-bar{height:10px;border-radius:99px;background:#e8ede3;overflow:hidden;display:flex;margin:14px 0 9px}
+.dual-split-ielts{background:var(--track-ielts,#20584a)}
+.dual-split-biz{background:var(--track-biz,#1b566e)}
+.dual-legend{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--ink-2,#4a5b54);flex-wrap:wrap}
+.dual-kpi-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.dual-kpi{background:#f5f7f1;border:1px solid var(--line-soft,#e6eae2);border-radius:10px;padding:11px 12px}
+.dual-kpi span{display:block;font-size:11.5px;color:var(--muted)}
+.dual-kpi strong{display:block;font:600 22px/1.25 var(--serif);color:var(--ink);margin-top:3px}
+.nav-guard-backdrop{position:fixed;inset:0;background:rgb(18 28 24 / 52%);display:grid;place-items:center;z-index:200;padding:16px}
+.nav-guard-card{background:var(--white);border:1px solid var(--line);border-radius:14px;max-width:410px;width:100%;padding:22px;box-shadow:0 20px 50px rgb(0 0 0 / 24%)}
+.nav-guard-card h3{font-size:17px;margin-bottom:8px}
+.nav-guard-card p{font-size:13.5px;color:var(--muted);line-height:1.65;margin-bottom:18px}
+.nav-guard-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.nav-guard-danger{background:#a63d30;border-color:#a63d30}
+.nav-guard-danger:hover{background:#8b3126}
+@media(max-width:950px){.dual-hero-grid,.dual-lower-grid{grid-template-columns:1fr}}
+
+/* V3 PR 3: Cross-Track Inbox Track Badges & De-noised Speaking Evidence Disclosure */
+.inbox-track-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:99px;font:600 10px/1.2 var(--mono)}
+.inbox-track-badge.ielts{background:var(--track-ielts-soft,#dce8da);color:var(--track-ielts,#20584a)}
+.inbox-track-badge.biz{background:var(--track-biz-soft,#e2eff4);color:var(--track-biz,#1b566e)}
+.sp-weekly-more{margin-top:10px}
+.sp-weekly-more summary{font-size:12px;color:#39664c;font-weight:600;cursor:pointer}
